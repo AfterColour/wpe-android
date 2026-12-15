@@ -53,6 +53,7 @@ import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
@@ -563,6 +564,29 @@ public final class WebPage {
             Log.w(LOGTAG, "Cannot read the certificate of the page", e);
             return null;
         }
+    }
+
+    /** Sets the content filters of the page, as {@link WebView#setContentFilters} does. */
+    public void setContentFilters(@NonNull Collection<WPEContentFilter> filters) {
+        checkThread();
+        long[] ptrs = new long[filters.size()];
+        int i = 0;
+        for (WPEContentFilter filter : filters)
+            ptrs[i++] = filter.getNativePtr();
+        webKitWebView.setContentFilters(ptrs);
+    }
+
+    /** Sets the scripts of the app that the page runs, as {@link WebView#setUserScripts} does. */
+    public void setUserScripts(@NonNull Collection<WPEUserScript> scripts) {
+        checkThread();
+        String[] sources = new String[scripts.size()];
+        boolean[] mainFrameOnly = new boolean[scripts.size()];
+        int i = 0;
+        for (WPEUserScript script : scripts) {
+            sources[i] = script.source;
+            mainFrameOnly[i++] = script.mainFrameOnly;
+        }
+        webKitWebView.setUserScripts(sources, mainFrameOnly);
     }
 
     /**
@@ -1194,7 +1218,8 @@ public final class WebPage {
         @Override
         public void onReceivedHttpError(@NonNull String uri, @NonNull String method, @NonNull String mimeType,
                                         int statusCode, boolean isMainFrame) {
-            WPEResourceRequest request = new HttpResourceRequest(Uri.parse(uri), method, isMainFrame, false, false);
+            WPEResourceRequest request =
+                new HttpResourceRequest(Uri.parse(uri), method, isMainFrame, false, false, false);
             WPEResourceResponse response = new WPEResourceResponse(mimeType, statusCode, Collections.emptyMap());
             client.onReceivedHttpError(WebPage.this, request, response);
         }
@@ -1203,7 +1228,7 @@ public final class WebPage {
         public void onReceivedError(@NonNull String uri, @NonNull String method, int errorCode,
                                     @NonNull String description) {
             Uri parsedUri = Uri.parse(uri);
-            client.onReceivedError(WebPage.this, new HttpResourceRequest(parsedUri, method, true, false, false),
+            client.onReceivedError(WebPage.this, new HttpResourceRequest(parsedUri, method, true, false, false, false),
                                    loadError(parsedUri, errorCode, description));
         }
 
@@ -1276,9 +1301,10 @@ public final class WebPage {
 
         @Override
         public boolean shouldOverrideUrlLoading(@NonNull String uri, @NonNull String method, boolean isMainFrame,
-                                                boolean hasGesture, boolean isRedirect) {
+                                                boolean hasGesture, boolean isRedirect, boolean isForNewWindow) {
             return client.shouldOverrideUrlLoading(
-                WebPage.this, new HttpResourceRequest(Uri.parse(uri), method, isMainFrame, hasGesture, isRedirect));
+                WebPage.this,
+                new HttpResourceRequest(Uri.parse(uri), method, isMainFrame, hasGesture, isRedirect, isForNewWindow));
         }
 
         @Override
@@ -1990,12 +2016,15 @@ public final class WebPage {
         private final boolean isForMainFrame;
         private final boolean hasGesture;
         private final boolean isRedirect;
-        HttpResourceRequest(Uri uri, String method, boolean isForMainFrame, boolean hasGesture, boolean isRedirect) {
+        private final boolean isForNewWindow;
+        HttpResourceRequest(Uri uri, String method, boolean isForMainFrame, boolean hasGesture, boolean isRedirect,
+                            boolean isForNewWindow) {
             this.uri = uri;
             this.method = method;
             this.isForMainFrame = isForMainFrame;
             this.hasGesture = hasGesture;
             this.isRedirect = isRedirect;
+            this.isForNewWindow = isForNewWindow;
         }
         @Override
         public @NonNull Uri getUrl() {
@@ -2020,6 +2049,10 @@ public final class WebPage {
         @Override
         public boolean isRedirect() {
             return isRedirect;
+        }
+        @Override
+        public boolean isForNewWindow() {
+            return isForNewWindow;
         }
     }
 }

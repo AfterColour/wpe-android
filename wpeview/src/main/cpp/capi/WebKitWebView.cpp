@@ -360,7 +360,7 @@ public:
         , m_onWebProcessTerminated(getMethod<void(jint)>("onWebProcessTerminated"))
         , m_onCreateWindow(getMethod<jlong(jboolean)>("onCreateWindow"))
         , m_shouldOverrideUrlLoading(
-              getMethod<jboolean(jstring, jstring, jboolean, jboolean, jboolean)>("shouldOverrideUrlLoading"))
+              getMethod<jboolean(jstring, jstring, jboolean, jboolean, jboolean, jboolean)>("shouldOverrideUrlLoading"))
         , m_onDownloadStarted(
               getMethod<void(jlong, jstring, jstring, jstring, jlong, jboolean, jstring)>("onDownloadStarted"))
         , m_onDownloadFailedBeforeResponse(getMethod<void(jstring, jint, jstring)>("onDownloadFailedBeforeResponse"))
@@ -424,6 +424,8 @@ public:
             JNI::NativeMethod<void(jlong, jlong)>("nativeAuthenticationCancel", nativeAuthenticationCancel),
             JNI::NativeMethod<void(jlong, jboolean)>("nativeSetIsMuted", nativeSetIsMuted),
             JNI::NativeMethod<jboolean(jlong)>("nativeIsMuted", nativeIsMuted),
+            JNI::NativeMethod<void(jlong, jlongArray)>("nativeSetContentFilters", nativeSetContentFilters),
+            JNI::NativeMethod<void(jlong, jstringArray, jbooleanArray)>("nativeSetUserScripts", nativeSetUserScripts),
             JNI::NativeMethod<void(jlong, jstring, jint, jint)>("nativeFindSearch", nativeFindSearch),
             JNI::NativeMethod<void(jlong)>("nativeFindFinish", nativeFindFinish),
             JNI::NativeMethod<void(jlong, jlong, jboolean)>(
@@ -450,7 +452,7 @@ public:
     const JNI::Method<void(jlong, jint, jstring, jstring, jstring)> m_onScriptDialog;
     const JNI::Method<void(jint)> m_onWebProcessTerminated;
     const JNI::Method<jlong(jboolean)> m_onCreateWindow;
-    const JNI::Method<jboolean(jstring, jstring, jboolean, jboolean, jboolean)> m_shouldOverrideUrlLoading;
+    const JNI::Method<jboolean(jstring, jstring, jboolean, jboolean, jboolean, jboolean)> m_shouldOverrideUrlLoading;
     const JNI::Method<void(jlong, jstring, jstring, jstring, jlong, jboolean, jstring)> m_onDownloadStarted;
     const JNI::Method<void(jstring, jint, jstring)> m_onDownloadFailedBeforeResponse;
     const JNI::Method<void(jlong, jstringArray, jboolean)> m_onRunFileChooser;
@@ -486,8 +488,8 @@ private:
     static void reportHistory(WebKitWebViewBridge* bridge, bool committed = false);
     static gboolean onDecidePolicy(WebKitWebView*, WebKitPolicyDecision* decision,
         WebKitPolicyDecisionType decisionType, WebKitWebViewBridge* bridge);
-    static bool shouldOverrideUrlLoading(
-        WebKitWebViewBridge* bridge, WebKitNavigationAction* action, bool isMainFrame, bool isAppLoad);
+    static bool shouldOverrideUrlLoading(WebKitWebViewBridge* bridge, WebKitNavigationAction* action, bool isMainFrame,
+        bool isNewWindow, bool isAppLoad);
     static void countNavigation(
         WebKitWebViewBridge* bridge, WebKitNavigationAction* action, bool isMainFrame, bool isUserLoad);
     static bool takeNavigationGesture(WebKitWebViewBridge* bridge, const char* uri);
@@ -585,6 +587,9 @@ private:
     static void nativeAuthenticationCancel(JNIEnv*, jobject, jlong nativePtr, jlong requestId);
     static void nativeSetIsMuted(JNIEnv*, jobject, jlong nativePtr, jboolean muted);
     static jboolean nativeIsMuted(JNIEnv*, jobject, jlong nativePtr);
+    static void nativeSetContentFilters(JNIEnv*, jobject, jlong nativePtr, jlongArray filterPtrs);
+    static void nativeSetUserScripts(
+        JNIEnv*, jobject, jlong nativePtr, jstringArray sources, jbooleanArray mainFrameOnly);
     static void nativeFindSearch(JNIEnv*, jobject, jlong nativePtr, jstring text, jint options, jint maxMatchCount);
     static void nativeFindFinish(JNIEnv*, jobject, jlong nativePtr);
     static void nativePermissionRequestAnswer(JNIEnv*, jobject, jlong nativePtr, jlong requestId, jboolean allow);
@@ -1223,7 +1228,7 @@ gboolean JNIWebKitWebViewCache::onDecidePolicy(WebKitWebView* webView, WebKitPol
             bridge->m_windowLoadUri.clear();
             bridge->m_windowLoadGesture = false;
         }
-        if (shouldOverrideUrlLoading(bridge, action, isMainFrame, isAppLoad)) {
+        if (shouldOverrideUrlLoading(bridge, action, isMainFrame, isNewWindow, isAppLoad)) {
             webkit_policy_decision_ignore(decision);
             return TRUE;
         }
@@ -1296,7 +1301,7 @@ bool JNIWebKitWebViewCache::takeAppLoad(WebKitWebViewBridge* bridge, const char*
 // Asks the app about the navigations of the page, as android.webkit.WebView does: not about its own loads, nor about
 // going back, forward or reloading, nor about POST requests.
 bool JNIWebKitWebViewCache::shouldOverrideUrlLoading(
-    WebKitWebViewBridge* bridge, WebKitNavigationAction* action, bool isMainFrame, bool isAppLoad)
+    WebKitWebViewBridge* bridge, WebKitNavigationAction* action, bool isMainFrame, bool isNewWindow, bool isAppLoad)
 {
     switch (webkit_navigation_action_get_navigation_type(action)) {
     case WEBKIT_NAVIGATION_TYPE_BACK_FORWARD:
@@ -1317,7 +1322,7 @@ bool JNIWebKitWebViewCache::shouldOverrideUrlLoading(
     return getJNIWebKitWebViewCache().m_shouldOverrideUrlLoading.invoke(bridge->m_javaRef.get(),
         static_cast<jstring>(jUri), static_cast<jstring>(jMethod), static_cast<jboolean>(isMainFrame),
         static_cast<jboolean>(webkit_navigation_action_is_user_gesture(action)),
-        static_cast<jboolean>(webkit_navigation_action_is_redirect(action)));
+        static_cast<jboolean>(webkit_navigation_action_is_redirect(action)), static_cast<jboolean>(isNewWindow));
 }
 
 // The most addresses whose navigations a page counts. A page that goes to more has no download with a gesture.
@@ -2097,8 +2102,11 @@ jlong JNIWebKitWebViewCache::nativeInitRelated(JNIEnv* env, jobject jniWebView, 
     if (!related)
         return 0;
 
-    auto* webView = WEBKIT_WEB_VIEW(
-        g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", related->m_webView, "settings", settings, nullptr));
+    auto* webView
+        = WEBKIT_WEB_VIEW(g_object_new(WEBKIT_TYPE_WEB_VIEW, "related-view", related->m_webView, "settings", settings,
+            // WebKit makes the page with the content manager of the related one whatever is given here: it is only told
+            // to the view, which otherwise changes one that no page uses.
+            "user-content-manager", webkit_web_view_get_user_content_manager(related->m_webView), nullptr));
     return reinterpret_cast<jlong>(createBridge(env, jniWebView, webView));
 }
 
@@ -2616,6 +2624,36 @@ jboolean JNIWebKitWebViewCache::nativeCanGoForward(JNIEnv*, jobject, jlong nativ
 void JNIWebKitWebViewCache::nativeSetIsMuted(JNIEnv*, jobject, jlong nativePtr, jboolean muted)
 {
     webkit_web_view_set_is_muted(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView, muted);
+}
+
+void JNIWebKitWebViewCache::nativeSetContentFilters(JNIEnv*, jobject, jlong nativePtr, jlongArray filterPtrs)
+{
+    auto* manager
+        = webkit_web_view_get_user_content_manager(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView);
+    webkit_user_content_manager_remove_all_filters(manager);
+    const JNI::ScalarArray<jlong> filterArray(filterPtrs);
+    const auto filters = filterArray.getReadOnlyContent();
+    for (size_t i = 0; i < filters.getSize(); i++)
+        webkit_user_content_manager_add_filter(manager, JNI::from_jlong<WebKitUserContentFilter>(filters[i]));
+}
+
+void JNIWebKitWebViewCache::nativeSetUserScripts(
+    JNIEnv* env, jobject, jlong nativePtr, jstringArray sources, jbooleanArray mainFrameOnly)
+{
+    auto* manager
+        = webkit_web_view_get_user_content_manager(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView);
+    webkit_user_content_manager_remove_all_scripts(manager);
+    const JNI::ScalarArray<jboolean> mainFrameOnlyArray(mainFrameOnly);
+    const auto mainFrameOnlyContent = mainFrameOnlyArray.getReadOnlyContent();
+    size_t index = 0;
+    for (auto source : JNI::ObjectArray<jstring>(sources).getReadOnlyContent()) {
+        auto* script = webkit_user_script_new(JNI::toUTF8(env, source.get()).c_str(),
+            mainFrameOnlyContent[index++] ? WEBKIT_USER_CONTENT_INJECT_TOP_FRAME
+                                          : WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
+            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
+        webkit_user_content_manager_add_script(manager, script);
+        webkit_user_script_unref(script);
+    }
 }
 
 jboolean JNIWebKitWebViewCache::nativeIsMuted(JNIEnv*, jobject, jlong nativePtr)

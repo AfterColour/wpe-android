@@ -29,6 +29,8 @@ void configureWebKitDownloadJNIMappings();
 void configureWebKitNetworkSessionJNIMappings();
 void configureWebKitNetworkSessionITPSummaryCallbackHolderJNIMappings();
 void configureWebKitSettingsJNIMappings();
+void configureWebKitUserContentFilterStoreJNIMappings();
+void configureWebKitUserContentFilterStoreCallbackHolderJNIMappings();
 void configureWebKitWebContextJNIMappings();
 void configureWebKitWebViewJNIMappings();
 void configureWebKitWebViewEvalCallbackHolderJNIMappings();

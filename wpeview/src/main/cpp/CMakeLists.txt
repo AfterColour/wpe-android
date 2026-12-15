@@ -130,6 +130,7 @@ add_library(
     capi/WebKitImageBitmap.cpp
     capi/WebKitNetworkSession.cpp
     capi/WebKitSettings.cpp
+    capi/WebKitUserContentFilterStore.cpp
     capi/WebKitWebContext.cpp
     capi/WebKitWebView.cpp
     capi/WebKitWebsiteDataManager.cpp

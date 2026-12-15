@@ -57,4 +57,13 @@ public interface WPEResourceRequest {
      * @return whether the request is the result of a server redirect.
      */
     boolean isRedirect();
+
+    /**
+     * Gets whether the navigation opens a new window, which is not there yet: the view that is asked shows the page
+     * that opens it. Unless the app stops it here, the view of the new window is asked about it again, if the app makes
+     * one.
+     *
+     * @return whether the request is for a window to come.
+     */
+    default boolean isForNewWindow() { return false; }
 }

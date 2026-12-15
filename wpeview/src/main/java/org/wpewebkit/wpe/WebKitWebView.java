@@ -296,6 +296,16 @@ public final class WebKitWebView {
             nativeSetIsMuted(mNativePtr, muted);
     }
 
+    public void setContentFilters(@NonNull long[] filterPtrs) {
+        if (mNativePtr != 0)
+            nativeSetContentFilters(mNativePtr, filterPtrs);
+    }
+
+    public void setUserScripts(@NonNull String[] sources, @NonNull boolean[] mainFrameOnly) {
+        if (mNativePtr != 0)
+            nativeSetUserScripts(mNativePtr, sources, mainFrameOnly);
+    }
+
     public boolean isMuted() { return mNativePtr != 0 && nativeIsMuted(mNativePtr); }
 
     /**
@@ -426,7 +436,7 @@ public final class WebKitWebView {
         WebKitWebView onCreateWindow(boolean isUserGesture);
 
         boolean shouldOverrideUrlLoading(@NonNull String uri, @NonNull String method, boolean isMainFrame,
-                                         boolean hasGesture, boolean isRedirect);
+                                         boolean hasGesture, boolean isRedirect, boolean isForNewWindow);
         void onDownloadStarted(@NonNull WebKitDownload download);
 
         /**
@@ -600,10 +610,10 @@ public final class WebKitWebView {
     // WebKit waits for the answer, so it is given right away, on the main thread, where WebKit runs.
     @Keep
     private boolean shouldOverrideUrlLoading(String uri, String method, boolean isMainFrame, boolean hasGesture,
-                                             boolean isRedirect) {
+                                             boolean isRedirect, boolean isForNewWindow) {
         Listener currentListener = listener;
         return currentListener != null &&
-            currentListener.shouldOverrideUrlLoading(uri, method, isMainFrame, hasGesture, isRedirect);
+            currentListener.shouldOverrideUrlLoading(uri, method, isMainFrame, hasGesture, isRedirect, isForNewWindow);
     }
 
     // The download waits until the listener sets its destination or cancels it, maybe later, or until the view is
@@ -973,6 +983,9 @@ public final class WebKitWebView {
     private native void nativeColorChooserCancel(long requestPtr);
     private native void nativeAuthenticate(long nativePtr, long requestId, String username, String password);
     private native void nativeAuthenticationCancel(long nativePtr, long requestId);
+    private native void nativeSetContentFilters(long nativePtr, @NonNull long[] filterPtrs);
+    private native void nativeSetUserScripts(long nativePtr, @NonNull String[] sources,
+                                             @NonNull boolean[] mainFrameOnly);
     private native void nativeSetIsMuted(long nativePtr, boolean muted);
     private native boolean nativeIsMuted(long nativePtr);
     private native void nativeFindSearch(long nativePtr, @NonNull String text, int options, int maxMatchCount);

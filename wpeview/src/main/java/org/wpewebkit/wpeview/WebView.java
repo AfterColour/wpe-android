@@ -78,6 +78,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.net.MalformedURLException;
 import java.net.URL;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
@@ -861,6 +862,31 @@ public class WebView extends FrameLayout {
      * view shows no page and after {@link #destroy()}.
      */
     public @Nullable SslCertificate getCertificate() { return page != null ? page.getCertificate() : null; }
+
+    /**
+     * Sets the filters for what the page loads and shows, in place of those it had. They apply to what it loads from
+     * now on, also in its frames. Set before a page starts to load, or in
+     * {@link WebViewClient#shouldOverrideUrlLoading}, they cover all of it. A page that a page opens for a new window
+     * shares the filters of that page, also when either changes them later. After {@link #destroy()}, and while the
+     * view shows no page, this does nothing.
+     */
+    public void setContentFilters(@NonNull Collection<WPEContentFilter> filters) {
+        WebPage target = pageFor("setContentFilters");
+        if (target != null)
+            target.setContentFilters(filters);
+    }
+
+    /**
+     * Sets the scripts of the app that the page runs as each document starts, before the document's own, in place of
+     * those it had. The documents that are loaded already do not run them. A page that a page opens for a new window
+     * shares the scripts, as it does the filters ({@link #setContentFilters}). After {@link #destroy()}, and while the
+     * view shows no page, this does nothing.
+     */
+    public void setUserScripts(@NonNull Collection<WPEUserScript> scripts) {
+        WebPage target = pageFor("setUserScripts");
+        if (target != null)
+            target.setUserScripts(scripts);
+    }
 
     /**
      * Mutes or unmutes the sound of the page, for example for a tab that the user mutes. The page plays on, and its
