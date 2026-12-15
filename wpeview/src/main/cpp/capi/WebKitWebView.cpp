@@ -1417,10 +1417,11 @@ enum class LoadErrorCode : jint {
 
 // The WebViewClient error code for a load that failed with this error, or None if the load was cancelled, or handed
 // to the media player, which apps are not told as an error, as with android.webkit.WebView.
+// G_IO_ERROR_CANCELLED is an error: the network gave the load up, not the page or the app, and WebKit shows its error
+// page.
 static LoadErrorCode loadErrorCode(const GError* error)
 {
     if (g_error_matches(error, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED)
-        || g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)
         || g_error_matches(error, WEBKIT_POLICY_ERROR, WEBKIT_POLICY_ERROR_FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE)
         || g_error_matches(error, WEBKIT_MEDIA_ERROR, WEBKIT_MEDIA_ERROR_WILL_HANDLE_LOAD))
         return LoadErrorCode::None;
