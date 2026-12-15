@@ -25,6 +25,7 @@
 #include "WebKitWebViewBridge.h"
 
 #include <algorithm>
+#include <android/hardware_buffer_jni.h>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -42,6 +43,7 @@
 #include <wpe/webkit.h>
 #include <wpe/wpe-platform.h>
 
+DECLARE_JNI_CLASS_SIGNATURE(JNIHardwareBuffer, "android/hardware/HardwareBuffer");
 DECLARE_JNI_CLASS_SIGNATURE(JNIWebKitWebViewEvalCallbackHolder, "org/wpewebkit/wpe/WebKitWebView$EvalCallbackHolder");
 DECLARE_JNI_CLASS_SIGNATURE(
     JNIWebKitWebViewSnapshotCallbackHolder, "org/wpewebkit/wpe/WebKitWebView$SnapshotCallbackHolder");
@@ -397,6 +399,8 @@ public:
             JNI::NativeMethod<void(jlong)>("nativeGoForward", nativeGoForward),
             JNI::NativeMethod<jlong(jlong)>("nativeGetWebKitWebViewPtr", nativeGetWebKitWebViewPtr),
             JNI::NativeMethod<jlong(jlong)>("nativeGetWPEView", nativeGetWPEView),
+            JNI::NativeMethod<jlong(jlong)>("nativeGetShownFrameId", nativeGetShownFrameId),
+            JNI::NativeMethod<JNIHardwareBuffer(jlong)>("nativeGetShownFrame", nativeGetShownFrame),
             JNI::NativeMethod<void(jlong, jdouble)>("nativeSetZoomLevel", nativeSetZoomLevel),
             JNI::NativeMethod<void(jlong, jfloat, jfloat, jfloat, jfloat)>(
                 "nativeSetBackgroundColor", nativeSetBackgroundColor),
@@ -559,6 +563,8 @@ private:
     static void nativeGoForward(JNIEnv*, jobject, jlong nativePtr);
     static jlong nativeGetWebKitWebViewPtr(JNIEnv*, jobject, jlong nativePtr);
     static jlong nativeGetWPEView(JNIEnv*, jobject, jlong nativePtr);
+    static jlong nativeGetShownFrameId(JNIEnv*, jobject, jlong nativePtr);
+    static JNIHardwareBuffer nativeGetShownFrame(JNIEnv* env, jobject, jlong nativePtr);
     static void nativeSetZoomLevel(JNIEnv*, jobject, jlong nativePtr, jdouble zoomLevel);
     static void nativeSetBackgroundColor(
         JNIEnv*, jobject, jlong nativePtr, jfloat red, jfloat green, jfloat blue, jfloat alpha);
@@ -2259,6 +2265,19 @@ jlong JNIWebKitWebViewCache::nativeGetWPEView(JNIEnv*, jobject, jlong nativePtr)
 {
     return reinterpret_cast<jlong>(
         webkit_web_view_get_wpe_view(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView));
+}
+
+jlong JNIWebKitWebViewCache::nativeGetShownFrameId(JNIEnv*, jobject, jlong nativePtr)
+{
+    return reinterpret_cast<jlong>(wpe_view_android_get_shown_buffer(
+        webkit_web_view_get_wpe_view(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView)));
+}
+
+JNIHardwareBuffer JNIWebKitWebViewCache::nativeGetShownFrame(JNIEnv* env, jobject, jlong nativePtr)
+{
+    AHardwareBuffer* buffer = wpe_view_android_get_shown_buffer(
+        webkit_web_view_get_wpe_view(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView));
+    return buffer ? reinterpret_cast<JNIHardwareBuffer>(AHardwareBuffer_toHardwareBuffer(env, buffer)) : nullptr;
 }
 
 void JNIWebKitWebViewCache::nativeSetBackgroundColor(

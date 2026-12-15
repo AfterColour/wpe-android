@@ -41,6 +41,8 @@ struct _WPEViewAndroid {
     WPEToplevelAndroid* toplevel;
     ASurfaceControl* surfaceControl;
     WPEBuffer* frontBuffer;
+    // The front buffer once it is on the screen. Before that, the buffer that still is.
+    WPEBuffer* shownBuffer;
     // The toplevel whose root the layer is under: the one the view is in, or the one it left while its layer still
     // shows there. Null while the layer is out of the window.
     WPEToplevelAndroid* layerToplevel;
@@ -113,8 +115,10 @@ static void wpeViewAndroidOnTransactionCommitted(void* context, ASurfaceTransact
         +[](gpointer userData) -> gboolean {
             auto* data = static_cast<BufferRenderedCallbackData*>(userData);
             g_autoptr(GObject) view = static_cast<GObject*>(g_weak_ref_get(&data->view));
-            if (view)
+            if (view) {
+                g_set_object(&WPE_VIEW_ANDROID(view)->shownBuffer, data->buffer);
                 wpe_view_buffer_rendered(WPE_VIEW(view), data->buffer);
+            }
             return G_SOURCE_REMOVE;
         },
         context, +[](gpointer userData) { delete static_cast<BufferRenderedCallbackData*>(userData); });
@@ -209,6 +213,7 @@ static void wpeViewAndroidDispose(GObject* object)
         g_clear_pointer(&view->surfaceControl, ASurfaceControl_release);
     }
     g_clear_object(&view->frontBuffer);
+    g_clear_object(&view->shownBuffer);
     view->layerToplevel = nullptr;
     g_clear_object(&view->toplevel);
     if (view->screen) {
@@ -463,4 +468,15 @@ void wpe_view_android_hide_layer(WPEView* view, WPEToplevelAndroid* toplevel, AS
     auto* viewAndroid = WPE_VIEW_ANDROID(view);
     if (viewAndroid->surfaceControl && viewAndroid->layerToplevel == toplevel)
         wpeViewAndroidSetLayerParent(viewAndroid, nullptr, transaction);
+}
+
+// The buffer that is on the screen, for an app that draws a part of the page again, as behind glass. WebKit paints the
+// next frames into it once it is off the screen. Null until the view shows something.
+AHardwareBuffer* wpe_view_android_get_shown_buffer(WPEView* view)
+{
+    g_return_val_if_fail(WPE_IS_VIEW_ANDROID(view), nullptr);
+    auto* viewAndroid = WPE_VIEW_ANDROID(view);
+    return viewAndroid->shownBuffer
+        ? wpe_buffer_android_get_hardware_buffer(WPE_BUFFER_ANDROID(viewAndroid->shownBuffer))
+        : nullptr;
 }

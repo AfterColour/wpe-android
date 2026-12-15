@@ -21,6 +21,7 @@ package org.wpewebkit.wpeview;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.hardware.HardwareBuffer;
 import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.net.http.SslCertificate;
@@ -867,6 +868,17 @@ public final class WebPage {
         checkThread();
         checkSnapshotArguments(region, maxWidth, maxHeight, callback);
         webKitWebView.captureSnapshot(region, maxWidth, maxHeight, callback::onResult);
+    }
+
+    long getShownFrameId() {
+        checkThread();
+        return webKitWebView.getShownFrameId();
+    }
+
+    @Nullable
+    HardwareBuffer getShownFrame() {
+        checkThread();
+        return webKitWebView.getShownFrame();
     }
 
     static void checkSnapshotArguments(int region, int maxWidth, int maxHeight, @NonNull SnapshotCallback callback) {

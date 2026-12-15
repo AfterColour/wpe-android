@@ -21,6 +21,7 @@ package org.wpewebkit.wpe;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Rect;
+import android.hardware.HardwareBuffer;
 import android.util.Log;
 
 import androidx.annotation.ColorInt;
@@ -334,6 +335,16 @@ public final class WebKitWebView {
             Color rgba = Color.valueOf(color);
             nativeSetBackgroundColor(mNativePtr, rgba.red(), rgba.green(), rgba.blue(), rgba.alpha());
         }
+    }
+
+    @UiThread
+    public long getShownFrameId() {
+        return mNativePtr == 0 ? 0 : nativeGetShownFrameId(mNativePtr);
+    }
+
+    @UiThread
+    public @Nullable HardwareBuffer getShownFrame() {
+        return mNativePtr == 0 ? null : nativeGetShownFrame(mNativePtr);
     }
 
     // A maxWidth or maxHeight of 0 or less leaves that side unlimited. WebView checks the arguments.
@@ -959,6 +970,8 @@ public final class WebKitWebView {
     private native void nativeGoBack(long nativePtr);
     private native void nativeGoForward(long nativePtr);
     private native long nativeGetWPEView(long nativePtr);
+    private native long nativeGetShownFrameId(long nativePtr);
+    private native @Nullable HardwareBuffer nativeGetShownFrame(long nativePtr);
     private native long nativeGetWebKitWebViewPtr(long nativePtr);
     private native void nativeSetZoomLevel(long nativePtr, double zoomLevel);
     private native void nativeSetBackgroundColor(long nativePtr, float red, float green, float blue, float alpha);

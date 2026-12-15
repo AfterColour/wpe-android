@@ -20,6 +20,7 @@
 
 #include "WPEToplevelAndroid.h"
 
+#include <android/hardware_buffer.h>
 #include <android/surface_control.h>
 #include <glib-object.h>
 #include <wpe/wpe-platform.h>
@@ -37,5 +38,7 @@ void wpe_view_android_hide_layer(WPEView* view, WPEToplevelAndroid* toplevel, AS
 
 // For the web view of the page, which knows when its first page loads and commits.
 void wpe_view_android_set_awaits_first_page(WPEView* view, gboolean awaitsFirstPage);
+
+AHardwareBuffer* wpe_view_android_get_shown_buffer(WPEView* view);
 
 G_END_DECLS

@@ -29,6 +29,7 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.hardware.HardwareBuffer;
 import android.net.http.SslCertificate;
 import android.os.Handler;
 import android.os.Looper;
@@ -1191,6 +1192,26 @@ public class WebView extends FrameLayout {
             target.captureSnapshot(region, maxWidth, maxHeight, callback);
         else
             getContext().getMainExecutor().execute(() -> callback.onResult(null));
+    }
+
+    /**
+     * The buffer that {@link #getShownFrame} returns now, as a number that stays the same for as long as the page shows
+     * it, or 0. The page shows a few buffers in turn, so a number that was there before comes again with a new frame.
+     */
+    public long getShownFrameId() {
+        WebPage target = pageFor("getShownFrameId");
+        return target != null ? target.getShownFrameId() : 0;
+    }
+
+    /**
+     * The frame of the page that is on the screen, without a copy, for an app that draws a part of the page again, as
+     * behind glass. It is in device pixels, and it can still have the size from before the view was resized. WebKit
+     * paints later frames into the same buffer, so use it for what is drawn now and not as a picture to keep: for that,
+     * see {@link #captureSnapshot}. The caller closes it. Null while the view shows no page.
+     */
+    public @Nullable HardwareBuffer getShownFrame() {
+        WebPage target = pageFor("getShownFrame");
+        return target != null ? target.getShownFrame() : null;
     }
 
     /**
