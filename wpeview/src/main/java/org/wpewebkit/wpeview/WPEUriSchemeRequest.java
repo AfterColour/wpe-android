@@ -57,6 +57,15 @@ public final class WPEUriSchemeRequest {
     }
 
     /**
+     * The referrer of the request, or null for none. Only documents of http and https have one, and may keep theirs to
+     * themselves, so that none tells nothing about who asks.
+     */
+    @Nullable
+    public String getReferrer() {
+        return request.getReferrer();
+    }
+
+    /**
      * The page that asked for the address, such as the one of a {@link WebView}, or null once it is destroyed, or if
      * WebKit names none of the pages of the context. Call it on the main thread.
      */

@@ -32,9 +32,11 @@ import androidx.annotation.UiThread;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * WebKitWebView is an owning JNI proxy for a native WebKitWebView object.
@@ -302,9 +304,67 @@ public final class WebKitWebView {
             nativeSetContentFilters(mNativePtr, filterPtrs);
     }
 
-    public void setUserScripts(@NonNull String[] sources, @NonNull boolean[] mainFrameOnly) {
+    public void clearUserScripts() {
         if (mNativePtr != 0)
-            nativeSetUserScripts(mNativePtr, sources, mainFrameOnly);
+            nativeClearUserScripts(mNativePtr);
+    }
+
+    /**
+     * Adds a script for the documents whose address matches a pattern of {@code allowed}, if any, and no blocked one.
+     */
+    public void addUserScript(@NonNull String source, boolean mainFrameOnly, boolean atDocumentEnd,
+                              @Nullable String worldName, @NonNull String[] allowed, @NonNull String[] blocked) {
+        if (mNativePtr != 0)
+            nativeAddUserScript(mNativePtr, source, mainFrameOnly, atDocumentEnd, worldName, allowed, blocked);
+    }
+
+    /** Gets the messages of the scripts, on the main thread. */
+    public interface ScriptMessageHandler {
+        void onMessage(@NonNull String body, @NonNull ScriptMessageReply reply);
+    }
+
+    /** The answer that the script waits for, which holds WebKit's until it is given. */
+    public static final class ScriptMessageReply {
+        private final AtomicLong replyPtr;
+
+        ScriptMessageReply(long replyPtr) { this.replyPtr = new AtomicLong(replyPtr); }
+
+        /** Answers on the main thread, from any thread. The first answer to get there counts. */
+        public void respond(@Nullable String answer) {
+            MainLooperDispatcher.post(() -> {
+                long ptr = replyPtr.getAndSet(0);
+                if (ptr != 0)
+                    nativeReplyToScriptMessage(ptr, answer);
+            });
+        }
+    }
+
+    private final HashMap<String, ScriptMessageHandler> scriptMessageHandlers = new HashMap<>();
+
+    /** Lets the scripts of the worlds, null for that of the page, send messages to the handler of that name. */
+    public void setScriptMessageHandler(@NonNull String name, @NonNull String[] worldNames,
+                                        @NonNull ScriptMessageHandler handler) {
+        if (mNativePtr == 0)
+            return;
+        boolean isNew = scriptMessageHandlers.put(name, handler) == null;
+        nativeSetScriptMessageHandler(mNativePtr, name, worldNames, isNew);
+    }
+
+    @Keep
+    private void onScriptMessage(@NonNull String name, @NonNull String body, long replyPtr) {
+        ScriptMessageReply reply = new ScriptMessageReply(replyPtr);
+        MainLooperDispatcher.postLater(() -> {
+            ScriptMessageHandler handler = mNativePtr != 0 ? scriptMessageHandlers.get(name) : null;
+            if (handler != null)
+                handler.onMessage(body, reply);
+            else
+                reply.respond(null);
+        });
+    }
+
+    public void setCorsAllowlist(@NonNull String[] patterns) {
+        if (mNativePtr != 0)
+            nativeSetCorsAllowlist(mNativePtr, patterns);
     }
 
     public boolean isMuted() { return mNativePtr != 0 && nativeIsMuted(mNativePtr); }
@@ -357,14 +417,17 @@ public final class WebKitWebView {
         nativeCaptureSnapshot(mNativePtr, region, maxWidth, maxHeight, new SnapshotCallbackHolder(callback));
     }
 
-    public void evaluateJavascript(@NonNull String script, @Nullable EvalCallback callback) {
+    // In the world worldName, or in that of the page for null.
+    public void evaluateJavascript(@NonNull String script, @Nullable String worldName,
+                                   @Nullable EvalCallback callback) {
         if (mNativePtr == 0) {
             if (callback != null) {
                 callback.onResult("null");
             }
             return;
         }
-        nativeEvaluateJavascript(mNativePtr, script, callback != null ? new EvalCallbackHolder(callback) : null);
+        nativeEvaluateJavascript(mNativePtr, script, worldName,
+                                 callback != null ? new EvalCallbackHolder(callback) : null);
     }
 
     // Runs the body of an async function with the arguments in the isolated world worldName, without a user gesture.
@@ -977,7 +1040,7 @@ public final class WebKitWebView {
     private native void nativeSetBackgroundColor(long nativePtr, float red, float green, float blue, float alpha);
     private native void nativeCaptureSnapshot(long nativePtr, int region, int maxWidth, int maxHeight,
                                               @NonNull SnapshotCallbackHolder callbackHolder);
-    private native void nativeEvaluateJavascript(long nativePtr, String script,
+    private native void nativeEvaluateJavascript(long nativePtr, String script, @Nullable String worldName,
                                                  @Nullable EvalCallbackHolder callbackHolder);
     private native void nativeCallAsyncJavascriptFunction(long nativePtr, String body, String[] argumentKeys,
                                                           int[] argumentKinds, String[] argumentStrings,
@@ -997,8 +1060,15 @@ public final class WebKitWebView {
     private native void nativeAuthenticate(long nativePtr, long requestId, String username, String password);
     private native void nativeAuthenticationCancel(long nativePtr, long requestId);
     private native void nativeSetContentFilters(long nativePtr, @NonNull long[] filterPtrs);
-    private native void nativeSetUserScripts(long nativePtr, @NonNull String[] sources,
-                                             @NonNull boolean[] mainFrameOnly);
+    private native void nativeClearUserScripts(long nativePtr);
+    private native void nativeAddUserScript(long nativePtr, @NonNull String source, boolean mainFrameOnly,
+                                            boolean atDocumentEnd, @Nullable String worldName,
+                                            @NonNull String[] allowed, @NonNull String[] blocked);
+    private native void nativeSetScriptMessageHandler(long nativePtr, @NonNull String name,
+                                                      @NonNull String[] worldNames, boolean isNew);
+    // Not private, as ScriptMessageReply calls it.
+    static native void nativeReplyToScriptMessage(long replyPtr, @Nullable String answer);
+    private native void nativeSetCorsAllowlist(long nativePtr, @NonNull String[] patterns);
     private native void nativeSetIsMuted(long nativePtr, boolean muted);
     private native boolean nativeIsMuted(long nativePtr);
     private native void nativeFindSearch(long nativePtr, @NonNull String text, int options, int maxMatchCount);

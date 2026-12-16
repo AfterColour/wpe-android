@@ -879,15 +879,36 @@ public class WebView extends FrameLayout {
     }
 
     /**
-     * Sets the scripts of the app that the page runs as each document starts, before the document's own, in place of
-     * those it had. The documents that are loaded already do not run them. A page that a page opens for a new window
-     * shares the scripts, as it does the filters ({@link #setContentFilters}). After {@link #destroy()}, and while the
-     * view shows no page, this does nothing.
+     * Sets the scripts of the app that the page runs in each document, as each script tells, in place of those it had.
+     * The documents that are loaded already do not run them. A page that a page opens for a new window shares the
+     * scripts, as it does the filters ({@link #setContentFilters}). After {@link #destroy()}, and while the view shows
+     * no page, this does nothing.
      */
     public void setUserScripts(@NonNull Collection<WPEUserScript> scripts) {
         WebPage target = pageFor("setUserScripts");
         if (target != null)
             target.setUserScripts(scripts);
+    }
+
+    /**
+     * Lets the scripts of the worlds send messages to the app, as {@link WebPage#setScriptMessageHandler} does. After
+     * {@link #destroy()}, and while the view shows no page, this does nothing.
+     */
+    public void setScriptMessageHandler(@NonNull String name, @NonNull Collection<String> worldNames,
+                                        @NonNull WPEScriptMessage.Handler handler) {
+        WebPage target = pageFor("setScriptMessageHandler");
+        if (target != null)
+            target.setScriptMessageHandler(name, worldNames, handler);
+    }
+
+    /**
+     * Lets the page read the answers of other origins, as {@link WebPage#setCorsAllowlist} does. After
+     * {@link #destroy()}, and while the view shows no page, this does nothing.
+     */
+    public void setCorsAllowlist(@NonNull Collection<String> patterns) {
+        WebPage target = pageFor("setCorsAllowlist");
+        if (target != null)
+            target.setCorsAllowlist(patterns);
     }
 
     /**

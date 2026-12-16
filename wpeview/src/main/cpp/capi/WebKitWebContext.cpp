@@ -91,7 +91,7 @@ public:
         , m_onGeolocationStart(getMethod<void(jboolean)>("onGeolocationStart"))
         , m_onGeolocationStop(getMethod<void()>("onGeolocationStop"))
         , m_onGeolocationHighAccuracyChanged(getMethod<void(jboolean)>("onGeolocationHighAccuracyChanged"))
-        , m_onUriSchemeRequest(getMethod<void(jlong, jstring, jstring, jlong)>("onUriSchemeRequest"))
+        , m_onUriSchemeRequest(getMethod<void(jlong, jstring, jstring, jstring, jlong)>("onUriSchemeRequest"))
     {
         registerNativeMethods(JNI::NativeMethod<jlong(jboolean)>("nativeInit", nativeInit),
             JNI::NativeMethod<void(jlong)>("nativeDestroy", nativeDestroy),
@@ -103,7 +103,7 @@ public:
             JNI::NativeMethod<void(jlong, jstring)>("nativeGeolocationFailed", nativeGeolocationFailed),
             JNI::NativeMethod<void(jlong, jstringArray, jstringArray)>(
                 "nativeSetNotificationPermissions", nativeSetNotificationPermissions),
-            JNI::NativeMethod<void(jlong, jstring)>("nativeRegisterUriScheme", nativeRegisterUriScheme),
+            JNI::NativeMethod<void(jlong, jstring, jboolean)>("nativeRegisterUriScheme", nativeRegisterUriScheme),
             JNI::NativeMethod<void(jlong, jstring, jint, jstringArray, jstringArray, jbyteArray)>(
                 "nativeRespondToUriSchemeRequest", nativeRespondToUriSchemeRequest),
             JNI::NativeMethod<void(jlong, jboolean)>("nativeFailUriSchemeRequest", nativeFailUriSchemeRequest));
@@ -132,7 +132,7 @@ private:
     static void nativeGeolocationFailed(JNIEnv*, jobject, jlong nativePtr, jstring message);
     static void nativeSetNotificationPermissions(
         JNIEnv*, jobject, jlong nativePtr, jstringArray allowedArray, jstringArray deniedArray);
-    static void nativeRegisterUriScheme(JNIEnv*, jobject, jlong nativePtr, jstring scheme);
+    static void nativeRegisterUriScheme(JNIEnv*, jobject, jlong nativePtr, jstring scheme, jboolean forWebPages);
     static void nativeRespondToUriSchemeRequest(JNIEnv* env, jobject, jlong requestPtr, jstring mimeType,
         jint statusCode, jstringArray headerNames, jstringArray headerValues, jbyteArray body);
     static void nativeFailUriSchemeRequest(JNIEnv*, jobject, jlong requestPtr, jboolean cancelled);
@@ -145,7 +145,7 @@ private:
     const JNI::Method<void()> m_onGeolocationStop; // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members)
     const JNI::Method<void(jboolean)>
         m_onGeolocationHighAccuracyChanged; // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members)
-    const JNI::Method<void(jlong, jstring, jstring, jlong)>
+    const JNI::Method<void(jlong, jstring, jstring, jstring, jlong)>
         m_onUriSchemeRequest; // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members)
 };
 
@@ -349,24 +349,33 @@ void JNIWebKitWebContextCache::onUriSchemeRequest(WebKitURISchemeRequest* reques
     g_object_ref(request);
     auto jScheme = JNI::String(webkit_uri_scheme_request_get_scheme(request));
     auto jUri = JNI::String(webkit_uri_scheme_request_get_uri(request));
+    auto* headers = webkit_uri_scheme_request_get_http_headers(request);
+    auto jReferrer = JNI::String(headers ? soup_message_headers_get_one(headers, "Referer") : nullptr);
     getJNIWebKitWebContextCache().m_onUriSchemeRequest.invoke(bridge->m_javaRef.get(), reinterpret_cast<jlong>(request),
-        static_cast<jstring>(jScheme), static_cast<jstring>(jUri),
+        static_cast<jstring>(jScheme), static_cast<jstring>(jUri), static_cast<jstring>(jReferrer),
         webKitWebViewBridgePointer(webkit_uri_scheme_request_get_web_view(request)));
 }
 
-// Display isolated: only pages of the scheme may open its addresses, so that web pages can reach none.
-void JNIWebKitWebContextCache::nativeRegisterUriScheme(JNIEnv*, jobject, jlong nativePtr, jstring scheme)
+// Display isolated: only pages of the scheme may open its addresses, so that web pages can reach none. Those for web
+// pages are secure, as pages of https load nothing else, and answer requests with CORS.
+void JNIWebKitWebContextCache::nativeRegisterUriScheme(
+    JNIEnv*, jobject, jlong nativePtr, jstring scheme, jboolean forWebPages)
 {
     auto* bridge = JNI::from_jlong<WebKitWebContextBridge>(nativePtr);
     auto javaScheme = JNI::String(scheme);
     auto content = javaScheme.getContent();
     auto* handler = new UriSchemeHandler {bridge};
     bridge->m_uriSchemeHandlers.push_back(handler);
-    webkit_security_manager_register_uri_scheme_as_display_isolated(
-        webkit_web_context_get_security_manager(bridge->m_context), content.get());
+    auto* securityManager = webkit_web_context_get_security_manager(bridge->m_context);
+    if (forWebPages) {
+        webkit_security_manager_register_uri_scheme_as_secure(securityManager, content.get());
+        webkit_security_manager_register_uri_scheme_as_cors_enabled(securityManager, content.get());
+    } else {
+        webkit_security_manager_register_uri_scheme_as_display_isolated(securityManager, content.get());
+    }
     // WebKitWebContext.registerUriScheme() lets through no invalid or special scheme, which WebKit refuses without
-    // calling the destroy function: the handler would never be freed, and the scheme would stay display isolated. For a
-    // scheme that WebKit registered already, it calls the destroy function at once.
+    // calling the destroy function: the handler would never be freed, and the scheme would keep what it is registered
+    // as here. For a scheme that WebKit registered already, it calls the destroy function at once.
     webkit_web_context_register_uri_scheme(
         bridge->m_context, content.get(), onUriSchemeRequest, handler, [](gpointer data) {
             auto* handler = static_cast<UriSchemeHandler*>(data);

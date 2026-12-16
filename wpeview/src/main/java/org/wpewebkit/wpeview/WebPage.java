@@ -580,14 +580,39 @@ public final class WebPage {
     /** Sets the scripts of the app that the page runs, as {@link WebView#setUserScripts} does. */
     public void setUserScripts(@NonNull Collection<WPEUserScript> scripts) {
         checkThread();
-        String[] sources = new String[scripts.size()];
-        boolean[] mainFrameOnly = new boolean[scripts.size()];
-        int i = 0;
-        for (WPEUserScript script : scripts) {
-            sources[i] = script.source;
-            mainFrameOnly[i++] = script.mainFrameOnly;
-        }
-        webKitWebView.setUserScripts(sources, mainFrameOnly);
+        webKitWebView.clearUserScripts();
+        for (WPEUserScript script : scripts)
+            webKitWebView.addUserScript(script.source, script.mainFrameOnly, script.atDocumentEnd, script.worldName,
+                                        script.allowed, script.blocked);
+    }
+
+    /**
+     * Lets the scripts of the worlds send messages to the app, with
+     * {@code window.webkit.messageHandlers.<name>.postMessage()}, whose promise gets the answer of the app as a string
+     * or null. The documents that are loaded already can do so too. Set again, {@code handler} takes the place of the
+     * one before, for the worlds given then. A page that a page opens for a new window shares its worlds with it, so
+     * that the messages of either may reach the handler of the other.
+     *
+     * @param name The name of the handler, one for the page.
+     * @param worldNames The worlds, as {@link #callAsyncJavascriptFunction} takes them, with null for the world of the
+     *     page, whose scripts then can send messages too.
+     */
+    public void setScriptMessageHandler(@NonNull String name, @NonNull Collection<String> worldNames,
+                                        @NonNull WPEScriptMessage.Handler handler) {
+        checkThread();
+        webKitWebView.setScriptMessageHandler(
+            name, worldNames.toArray(new String[0]),
+            (body, reply) -> handler.onMessage(this, new WPEScriptMessage(body, reply)));
+    }
+
+    /**
+     * Lets the page read the answers of the addresses that match the patterns, such as {@code https://*.example.com/*},
+     * as if they were of its own origin. This holds for every document that the page loads, its frames among them, so
+     * that it is only for pages that show nothing but content of the app.
+     */
+    public void setCorsAllowlist(@NonNull Collection<String> patterns) {
+        checkThread();
+        webKitWebView.setCorsAllowlist(patterns.toArray(new String[0]));
     }
 
     /**
@@ -773,7 +798,21 @@ public final class WebPage {
         checkThread();
         Objects.requireNonNull(script, "script");
         if (!destroyed)
-            webKitWebView.evaluateJavascript(script, callback != null ? callback::onResult : null);
+            webKitWebView.evaluateJavascript(script, null, callback != null ? callback::onResult : null);
+    }
+
+    /**
+     * Runs {@code script} as {@link #evaluateJavascript(String, JavascriptCallback)} does, also as a user gesture, but
+     * in the script world named {@code worldName}, which {@link #callAsyncJavascriptFunction} tells about. What the
+     * script declares at its top level becomes global there, as with the script of a page.
+     */
+    public void evaluateJavascript(@NonNull String script, @NonNull String worldName,
+                                   @Nullable JavascriptCallback callback) {
+        checkThread();
+        Objects.requireNonNull(script, "script");
+        Objects.requireNonNull(worldName, "worldName");
+        if (!destroyed)
+            webKitWebView.evaluateJavascript(script, worldName, callback != null ? callback::onResult : null);
     }
 
     /**

@@ -491,13 +491,27 @@ public class WebContext {
      *     for a scheme registered before.
      */
     public void registerUriScheme(@NonNull String scheme, @NonNull UriSchemeHandler handler) {
+        registerUriScheme(scheme, false, handler);
+    }
+
+    /**
+     * Lets the app answer the addresses of {@code scheme}, as {@link #registerUriScheme(String, UriSchemeHandler)}
+     * does, and with {@code forWebPages} also in the pages of the web, which may then load them as any other address:
+     * as an image, a script, a frame or a link. The handler decides what they get. The addresses are secure, so that
+     * pages of https load them too.
+     *
+     * @throws IllegalArgumentException as {@link #registerUriScheme(String, UriSchemeHandler)} does.
+     * @throws IllegalStateException as {@link #registerUriScheme(String, UriSchemeHandler)} does.
+     */
+    public void registerUriScheme(@NonNull String scheme, boolean forWebPages, @NonNull UriSchemeHandler handler) {
         checkUsable();
         Objects.requireNonNull(handler, "handler");
         WebKitWebContext.checkUriScheme(scheme);
         if (!uriSchemes.add(scheme))
             throw new IllegalStateException("The scheme is registered already: " + scheme);
         webContext.registerUriScheme(
-            scheme, request -> handler.onRequest(new WPEUriSchemeRequest(request, pageOf(request.getWebViewPtr()))));
+            scheme, forWebPages,
+            request -> handler.onRequest(new WPEUriSchemeRequest(request, pageOf(request.getWebViewPtr()))));
     }
 
     // The page of the context whose web view has the pointer, or null for none.

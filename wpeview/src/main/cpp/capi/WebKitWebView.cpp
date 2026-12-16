@@ -110,6 +110,10 @@ struct WebKitWebViewBridge {
         for (gulong id : m_signalIds)
             g_signal_handler_disconnect(m_webView, id);
         m_signalIds.clear();
+        // The content manager may outlive the view, as a view of a related page shares it.
+        auto* contentManager = webkit_web_view_get_user_content_manager(m_webView);
+        for (gulong id : m_scriptMessageSignalIds)
+            g_signal_handler_disconnect(contentManager, id);
         // The loads of the view end with it, and WebKit cancels the requests that are left.
         for (auto& [id, request] : m_authenticationRequests) {
             g_signal_handlers_disconnect_by_data(request, this);
@@ -175,6 +179,10 @@ struct WebKitWebViewBridge {
     // or they failed before it.
     std::vector<WebKitDownload*> m_appDownloads;
     std::vector<gulong> m_findSignalIds;
+    // The signals of the content manager for the messages of scripts, and the worlds that may send them, by the name
+    // of their handler.
+    std::vector<gulong> m_scriptMessageSignalIds;
+    std::unordered_map<std::string, std::vector<std::optional<std::string>>> m_scriptMessageWorlds;
     // The address and the Back/Forward state last reported, none at first.
     std::string m_historyUri;
     bool m_historyCanGoBack {false};
@@ -264,6 +272,12 @@ struct WebKitWebViewBridge {
 };
 
 static constexpr size_t maxRecentPageIcons = 16;
+
+// Who gets the messages that scripts send to a handler of that name.
+struct ScriptMessageTarget {
+    WebKitWebViewBridge* bridge;
+    std::string name;
+};
 
 // The bridge of the web view, or null once the app destroyed the WebView. The web view itself stays until the main
 // loop runs again. A call into Java may call the app, which may destroy the WebView, so a callback that called Java
@@ -381,6 +395,7 @@ public:
         , m_onShowNotification(getMethod<void(jlong, jstring, jstring, jstring, jstring)>("onShowNotification"))
         , m_onNotificationClosed(getMethod<void(jlong)>("onNotificationClosed"))
         , m_onPageIconsChanged(getMethod<void()>("onPageIconsChanged"))
+        , m_onScriptMessage(getMethod<void(jstring, jstring, jlong)>("onScriptMessage"))
         , m_onFocusedLoginFormChanged(getMethod<LoginFormCallback>("onFocusedLoginFormChanged"))
         , m_onLoginFormSubmitted(getMethod<LoginFormCallback>("onLoginFormSubmitted"))
     {
@@ -404,7 +419,7 @@ public:
             JNI::NativeMethod<void(jlong, jdouble)>("nativeSetZoomLevel", nativeSetZoomLevel),
             JNI::NativeMethod<void(jlong, jfloat, jfloat, jfloat, jfloat)>(
                 "nativeSetBackgroundColor", nativeSetBackgroundColor),
-            JNI::NativeMethod<void(jlong, jstring, JNIWebKitWebViewEvalCallbackHolder)>(
+            JNI::NativeMethod<void(jlong, jstring, jstring, JNIWebKitWebViewEvalCallbackHolder)>(
                 "nativeEvaluateJavascript", nativeEvaluateJavascript),
             JNI::NativeMethod<void(jlong, jstring, jstringArray, jintArray, jstringArray, jdoubleArray, jstring,
                 JNIWebKitWebViewEvalCallbackHolder)>(
@@ -429,7 +444,13 @@ public:
             JNI::NativeMethod<void(jlong, jboolean)>("nativeSetIsMuted", nativeSetIsMuted),
             JNI::NativeMethod<jboolean(jlong)>("nativeIsMuted", nativeIsMuted),
             JNI::NativeMethod<void(jlong, jlongArray)>("nativeSetContentFilters", nativeSetContentFilters),
-            JNI::NativeMethod<void(jlong, jstringArray, jbooleanArray)>("nativeSetUserScripts", nativeSetUserScripts),
+            JNI::NativeMethod<void(jlong)>("nativeClearUserScripts", nativeClearUserScripts),
+            JNI::NativeMethod<void(jlong, jstring, jboolean, jboolean, jstring, jstringArray, jstringArray)>(
+                "nativeAddUserScript", nativeAddUserScript),
+            JNI::NativeMethod<void(jlong, jstring, jstringArray, jboolean)>(
+                "nativeSetScriptMessageHandler", nativeSetScriptMessageHandler),
+            JNI::NativeMethod<void(jlong, jstring)>("nativeReplyToScriptMessage", nativeReplyToScriptMessage),
+            JNI::NativeMethod<void(jlong, jstringArray)>("nativeSetCorsAllowlist", nativeSetCorsAllowlist),
             JNI::NativeMethod<void(jlong, jstring, jint, jint)>("nativeFindSearch", nativeFindSearch),
             JNI::NativeMethod<void(jlong)>("nativeFindFinish", nativeFindFinish),
             JNI::NativeMethod<void(jlong, jlong, jboolean)>(
@@ -473,6 +494,7 @@ public:
     const JNI::Method<void(jlong, jstring, jstring, jstring, jstring)> m_onShowNotification;
     const JNI::Method<void(jlong)> m_onNotificationClosed;
     const JNI::Method<void()> m_onPageIconsChanged;
+    const JNI::Method<void(jstring, jstring, jlong)> m_onScriptMessage;
     const JNI::Method<LoginFormCallback> m_onFocusedLoginFormChanged;
     const JNI::Method<LoginFormCallback> m_onLoginFormSubmitted;
 
@@ -568,8 +590,8 @@ private:
     static void nativeSetZoomLevel(JNIEnv*, jobject, jlong nativePtr, jdouble zoomLevel);
     static void nativeSetBackgroundColor(
         JNIEnv*, jobject, jlong nativePtr, jfloat red, jfloat green, jfloat blue, jfloat alpha);
-    static void nativeEvaluateJavascript(
-        JNIEnv* env, jobject, jlong nativePtr, jstring script, JNIWebKitWebViewEvalCallbackHolder callbackHolder);
+    static void nativeEvaluateJavascript(JNIEnv* env, jobject, jlong nativePtr, jstring script, jstring worldName,
+        JNIWebKitWebViewEvalCallbackHolder callbackHolder);
     static void nativeCallAsyncJavascriptFunction(JNIEnv* env, jobject, jlong nativePtr, jstring body,
         jstringArray argumentKeys, jintArray argumentKinds, jstringArray argumentStrings, jdoubleArray argumentNumbers,
         jstring worldName, JNIWebKitWebViewEvalCallbackHolder callbackHolder);
@@ -594,8 +616,15 @@ private:
     static void nativeSetIsMuted(JNIEnv*, jobject, jlong nativePtr, jboolean muted);
     static jboolean nativeIsMuted(JNIEnv*, jobject, jlong nativePtr);
     static void nativeSetContentFilters(JNIEnv*, jobject, jlong nativePtr, jlongArray filterPtrs);
-    static void nativeSetUserScripts(
-        JNIEnv*, jobject, jlong nativePtr, jstringArray sources, jbooleanArray mainFrameOnly);
+    static gboolean onScriptMessage(WebKitUserContentManager* manager, JSCValue* value, WebKitScriptMessageReply* reply,
+        ScriptMessageTarget* target);
+    static void nativeClearUserScripts(JNIEnv*, jobject, jlong nativePtr);
+    static void nativeAddUserScript(JNIEnv* env, jobject, jlong nativePtr, jstring source, jboolean mainFrameOnly,
+        jboolean atDocumentEnd, jstring worldName, jstringArray allowed, jstringArray blocked);
+    static void nativeSetScriptMessageHandler(
+        JNIEnv* env, jobject, jlong nativePtr, jstring name, jstringArray worldNames, jboolean isNew);
+    static void nativeReplyToScriptMessage(JNIEnv* env, jobject, jlong replyPtr, jstring answer);
+    static void nativeSetCorsAllowlist(JNIEnv* env, jobject, jlong nativePtr, jstringArray patterns);
     static void nativeFindSearch(JNIEnv*, jobject, jlong nativePtr, jstring text, jint options, jint maxMatchCount);
     static void nativeFindFinish(JNIEnv*, jobject, jlong nativePtr);
     static void nativePermissionRequestAnswer(JNIEnv*, jobject, jlong nativePtr, jlong requestId, jboolean allow);
@@ -2292,16 +2321,17 @@ void JNIWebKitWebViewCache::nativeSetZoomLevel(JNIEnv*, jobject, jlong nativePtr
     webkit_web_view_set_zoom_level(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView, zoomLevel);
 }
 
-void JNIWebKitWebViewCache::nativeEvaluateJavascript(
-    JNIEnv* env, jobject, jlong nativePtr, jstring script, JNIWebKitWebViewEvalCallbackHolder callbackHolder)
+void JNIWebKitWebViewCache::nativeEvaluateJavascript(JNIEnv* env, jobject, jlong nativePtr, jstring script,
+    jstring worldName, JNIWebKitWebViewEvalCallbackHolder callbackHolder)
 {
     auto* bridge = JNI::from_jlong<WebKitWebViewBridge>(nativePtr);
     auto* holder
         = callbackHolder ? new JNI::GlobalRef<JNIWebKitWebViewEvalCallbackHolder>(env, callbackHolder) : nullptr;
     // With its length, as the script may hold a null character.
     const std::string source = JNI::toUTF8(env, script);
-    webkit_web_view_evaluate_javascript(bridge->m_webView, source.c_str(), static_cast<gssize>(source.size()), nullptr,
-        nullptr, nullptr, holder ? onEvalJavascriptReady : nullptr, holder);
+    const std::string world = worldName ? JNI::toUTF8(env, worldName) : std::string();
+    webkit_web_view_evaluate_javascript(bridge->m_webView, source.c_str(), static_cast<gssize>(source.size()),
+        worldName ? world.c_str() : nullptr, nullptr, nullptr, holder ? onEvalJavascriptReady : nullptr, holder);
 }
 
 namespace {
@@ -2657,23 +2687,103 @@ void JNIWebKitWebViewCache::nativeSetContentFilters(JNIEnv*, jobject, jlong nati
         webkit_user_content_manager_add_filter(manager, JNI::from_jlong<WebKitUserContentFilter>(filters[i]));
 }
 
-void JNIWebKitWebViewCache::nativeSetUserScripts(
-    JNIEnv* env, jobject, jlong nativePtr, jstringArray sources, jbooleanArray mainFrameOnly)
+void JNIWebKitWebViewCache::nativeClearUserScripts(JNIEnv*, jobject, jlong nativePtr)
 {
-    auto* manager
-        = webkit_web_view_get_user_content_manager(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView);
-    webkit_user_content_manager_remove_all_scripts(manager);
-    const JNI::ScalarArray<jboolean> mainFrameOnlyArray(mainFrameOnly);
-    const auto mainFrameOnlyContent = mainFrameOnlyArray.getReadOnlyContent();
-    size_t index = 0;
-    for (auto source : JNI::ObjectArray<jstring>(sources).getReadOnlyContent()) {
-        auto* script = webkit_user_script_new(JNI::toUTF8(env, source.get()).c_str(),
-            mainFrameOnlyContent[index++] ? WEBKIT_USER_CONTENT_INJECT_TOP_FRAME
-                                          : WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
-            WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr, nullptr);
-        webkit_user_content_manager_add_script(manager, script);
-        webkit_user_script_unref(script);
+    webkit_user_content_manager_remove_all_scripts(
+        webkit_web_view_get_user_content_manager(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView));
+}
+
+// The strings of the array, null terminated.
+static GStrv stringArray(JNIEnv* env, jstringArray strings)
+{
+    g_autoptr(GStrvBuilder) builder = g_strv_builder_new();
+    for (auto string : JNI::ObjectArray<jstring>(strings).getReadOnlyContent())
+        g_strv_builder_add(builder, JNI::toUTF8(env, string.get()).c_str());
+    return g_strv_builder_end(builder);
+}
+
+void JNIWebKitWebViewCache::nativeAddUserScript(JNIEnv* env, jobject, jlong nativePtr, jstring source,
+    jboolean mainFrameOnly, jboolean atDocumentEnd, jstring worldName, jstringArray allowed, jstringArray blocked)
+{
+    const std::string sourceString = JNI::toUTF8(env, source);
+    const auto frames = mainFrameOnly ? WEBKIT_USER_CONTENT_INJECT_TOP_FRAME : WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES;
+    const auto time
+        = atDocumentEnd ? WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_END : WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START;
+    g_auto(GStrv) allowList = stringArray(env, allowed);
+    g_auto(GStrv) blockList = stringArray(env, blocked);
+    auto* script = worldName ? webkit_user_script_new_for_world(sourceString.c_str(), frames, time,
+                                   JNI::toUTF8(env, worldName).c_str(), allowList, blockList)
+                             : webkit_user_script_new(sourceString.c_str(), frames, time, allowList, blockList);
+    webkit_user_content_manager_add_script(
+        webkit_web_view_get_user_content_manager(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView), script);
+    webkit_user_script_unref(script);
+}
+
+// Java holds the reply until it answers, which releases it.
+gboolean JNIWebKitWebViewCache::onScriptMessage(
+    WebKitUserContentManager*, JSCValue* value, WebKitScriptMessageReply* reply, ScriptMessageTarget* target)
+{
+    JNIEnv* env = JNI::getCurrentThreadJNIEnv();
+    g_autofree char* body = jsc_value_to_string(value);
+    auto jName = JNI::String(target->name.c_str());
+    jstring jBody = JNI::newStringFromUTF8(env, body ? body : "");
+    webkit_script_message_reply_ref(reply);
+    if (!getJNIWebKitWebViewCache().m_onScriptMessage.invoke(
+            target->bridge->m_javaRef.get(), static_cast<jstring>(jName), jBody, reinterpret_cast<jlong>(reply)))
+        Logging::logError("cannot deliver WebKitWebView onScriptMessage callback");
+    env->DeleteLocalRef(jBody);
+    return TRUE;
+}
+
+// A content manager that views of related pages share takes each name once for a world, and refuses it to the others.
+void JNIWebKitWebViewCache::nativeSetScriptMessageHandler(
+    JNIEnv* env, jobject, jlong nativePtr, jstring name, jstringArray worldNames, jboolean isNew)
+{
+    auto* bridge = JNI::from_jlong<WebKitWebViewBridge>(nativePtr);
+    auto* manager = webkit_web_view_get_user_content_manager(bridge->m_webView);
+    const std::string handlerName = JNI::toUTF8(env, name);
+    if (isNew) {
+        const std::string signal = "script-message-with-reply-received::" + handlerName;
+        bridge->m_scriptMessageSignalIds.push_back(g_signal_connect_data(
+            manager, signal.c_str(), G_CALLBACK(onScriptMessage), new ScriptMessageTarget {bridge, handlerName},
+            +[](gpointer target, GClosure*) { delete static_cast<ScriptMessageTarget*>(target); },
+            static_cast<GConnectFlags>(0)));
     }
+    std::vector<std::optional<std::string>> worlds;
+    for (auto world : JNI::ObjectArray<jstring>(worldNames).getReadOnlyContent()) {
+        if (world.get())
+            worlds.emplace_back(JNI::toUTF8(env, world.get()));
+        else
+            worlds.emplace_back(std::nullopt);
+    }
+    auto& registered = bridge->m_scriptMessageWorlds[handlerName];
+    for (const auto& world : registered) {
+        if (std::find(worlds.begin(), worlds.end(), world) == worlds.end())
+            webkit_user_content_manager_unregister_script_message_handler(
+                manager, handlerName.c_str(), world ? world->c_str() : nullptr);
+    }
+    for (const auto& world : worlds) {
+        if (std::find(registered.begin(), registered.end(), world) == registered.end())
+            webkit_user_content_manager_register_script_message_handler_with_reply(
+                manager, handlerName.c_str(), world ? world->c_str() : nullptr);
+    }
+    registered = std::move(worlds);
+}
+
+void JNIWebKitWebViewCache::nativeReplyToScriptMessage(JNIEnv* env, jobject, jlong replyPtr, jstring answer)
+{
+    auto* reply = reinterpret_cast<WebKitScriptMessageReply*>(replyPtr);
+    g_autoptr(JSCContext) context = jsc_context_new();
+    g_autoptr(JSCValue) value
+        = answer ? jsc_value_new_string(context, JNI::toUTF8(env, answer).c_str()) : jsc_value_new_null(context);
+    webkit_script_message_reply_return_value(reply, value);
+    webkit_script_message_reply_unref(reply);
+}
+
+void JNIWebKitWebViewCache::nativeSetCorsAllowlist(JNIEnv* env, jobject, jlong nativePtr, jstringArray patterns)
+{
+    g_auto(GStrv) allowList = stringArray(env, patterns);
+    webkit_web_view_set_cors_allowlist(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView, allowList);
 }
 
 jboolean JNIWebKitWebViewCache::nativeIsMuted(JNIEnv*, jobject, jlong nativePtr)

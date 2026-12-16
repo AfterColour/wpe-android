@@ -67,20 +67,25 @@ public final class WebKitWebContext {
     public static final class UriSchemeRequest {
         private final AtomicLong requestPtr;
         private final String uri;
+        private final @Nullable String referrer;
         private final long webViewPtr;
         // Those of the context that wait for their answer, on the main thread.
         private final Set<UriSchemeRequest> pending;
 
-        UriSchemeRequest(long requestPtr, @NonNull String uri, long webViewPtr,
+        UriSchemeRequest(long requestPtr, @NonNull String uri, @Nullable String referrer, long webViewPtr,
                          @NonNull Set<UriSchemeRequest> pending) {
             this.requestPtr = new AtomicLong(requestPtr);
             this.uri = uri;
+            this.referrer = referrer;
             this.webViewPtr = webViewPtr;
             this.pending = pending;
             pending.add(this);
         }
 
         public @NonNull String getUri() { return uri; }
+
+        /** The referrer of the request, which only documents of http and https have. */
+        public @Nullable String getReferrer() { return referrer; }
 
         /**
          * The web view that asked, as {@link WebKitWebView#getNativePtr()} gives it when the request arrives, or 0 if
@@ -265,22 +270,23 @@ public final class WebKitWebContext {
     }
 
     /**
-     * Has the handler answer the addresses of the scheme, which WebKit registers once per context, as display
-     * isolated: only pages of the scheme may open its addresses.
+     * Has the handler answer the addresses of the scheme, which WebKit registers once per context: as display
+     * isolated, when only pages of the scheme may open its addresses, or for web pages, which may then load them.
      *
      * @throws IllegalArgumentException as {@link #checkUriScheme} does.
      */
-    public void registerUriScheme(@NonNull String scheme, @NonNull UriSchemeHandler handler) {
+    public void registerUriScheme(@NonNull String scheme, boolean forWebPages, @NonNull UriSchemeHandler handler) {
         checkUriScheme(scheme);
         if (mNativePtr != 0 && uriSchemeHandlers.putIfAbsent(scheme, handler) == null)
-            nativeRegisterUriScheme(mNativePtr, scheme);
+            nativeRegisterUriScheme(mNativePtr, scheme, forWebPages);
     }
 
     // The request is the handler's to answer. One that it leaves unanswered as it throws fails, before the exception
     // goes on.
     @Keep
-    private void onUriSchemeRequest(long requestPtr, @NonNull String scheme, @NonNull String uri, long webViewPtr) {
-        UriSchemeRequest request = new UriSchemeRequest(requestPtr, uri, webViewPtr, pendingRequests);
+    private void onUriSchemeRequest(long requestPtr, @NonNull String scheme, @NonNull String uri,
+                                    @Nullable String referrer, long webViewPtr) {
+        UriSchemeRequest request = new UriSchemeRequest(requestPtr, uri, referrer, webViewPtr, pendingRequests);
         UriSchemeHandler handler = uriSchemeHandlers.get(scheme);
         if (handler == null) {
             request.fail(false);
@@ -304,7 +310,7 @@ public final class WebKitWebContext {
                                                         double heading, double speed, long timeSeconds);
     private native void nativeGeolocationFailed(long nativePtr, String message);
     private native void nativeSetNotificationPermissions(long nativePtr, String[] allowed, String[] denied);
-    private native void nativeRegisterUriScheme(long nativePtr, String scheme);
+    private native void nativeRegisterUriScheme(long nativePtr, String scheme, boolean forWebPages);
     // Not private, as UriSchemeRequest calls them.
     static native void nativeRespondToUriSchemeRequest(long requestPtr, String mimeType, int statusCode,
                                                        String[] headerNames, String[] headerValues, byte[] body);
