@@ -1283,11 +1283,15 @@ public final class WebPage {
         @Override
         public void onFocusedLoginFormChanged(@Nullable WebKitWebView.LoginForm form) {
             autofill.onFocusedLoginForm(form);
+            if (view != null)
+                view.onFocusedLoginForm(form != null ? new WPELoginForm(form) : null);
         }
 
         @Override
         public void onLoginFormSubmitted(@NonNull WebKitWebView.LoginForm form) {
             autofill.onSubmitted(form);
+            if (view != null)
+                view.onLoginFormSubmitted(new WPELoginForm(form));
         }
 
         // WebKit can only put the page of the new window in a view made for it, in this call.

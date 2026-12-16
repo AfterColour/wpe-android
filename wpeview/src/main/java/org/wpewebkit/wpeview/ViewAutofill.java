@@ -58,6 +58,7 @@ final class ViewAutofill implements PageAutofill.Listener {
     private final @NonNull View view;
     private final @NonNull Runnable onListShownChanged;
     private @Nullable WebPage page;
+    private boolean toldToApp;
     private @Nullable PageAutofill autofill;
     // Whether the view entered a field of the page since the last commit or cancel.
     private boolean inSession;
@@ -157,7 +158,13 @@ final class ViewAutofill implements PageAutofill.Listener {
     void updateLoginFormAutofill() {
         WebPage current = page;
         if (current != null)
-            current.setLoginFormAutofillEnabled(getEnabledManager() != null);
+            current.setLoginFormAutofillEnabled(toldToApp || getEnabledManager() != null);
+    }
+
+    /** The app wants to hear of the login forms itself, whatever Android's Autofill does. */
+    void setToldToApp(boolean told) {
+        toldToApp = told;
+        updateLoginFormAutofill();
     }
 
     private @Nullable AutofillManager getManager() { return view.getContext().getSystemService(AutofillManager.class); }

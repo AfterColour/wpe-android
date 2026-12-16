@@ -188,6 +188,7 @@ public class WebView extends FrameLayout {
     final MouseInput mouse = new MouseInput(this);
     // Gives Android's Autofill the login fields of the page that the view shows.
     private final ViewAutofill viewAutofill = new ViewAutofill(this, this::onAutofillListShownChanged);
+    private @Nullable WPELoginForm.Listener loginFormListener;
     // Android tells that it hid its list of accounts before it gives the window its focus back, so the page keeps the
     // focus that long after the list goes, unless the window does not get it back, as when the password service asks
     // to unlock the account in an activity of its own.
@@ -2212,6 +2213,48 @@ public class WebView extends FrameLayout {
     public void onProvideAutofillVirtualStructure(@NonNull ViewStructure structure, int flags) {
         super.onProvideAutofillVirtualStructure(structure, flags);
         viewAutofill.provideVirtualStructure(structure);
+    }
+
+    /**
+     * Sets who hears of the login forms of the page that the view shows, with what users type in them, for an app that
+     * keeps passwords itself. It does so beside Android's Autofill: an app that wants only one of them turns the other
+     * off with {@link WebSettings#setAutofillMode}. Null, the default, tells the app nothing.
+     */
+    public void setLoginFormListener(@Nullable WPELoginForm.Listener listener) {
+        loginFormListener = listener;
+        viewAutofill.setToldToApp(listener != null);
+    }
+
+    /**
+     * Fills fields of a login form, as a user who typed the values would, if the field of it that had the focus still
+     * has it. Other fields stay as they are.
+     */
+    public void fillLoginForm(@NonNull WPELoginForm form, @NonNull Map<WPELoginForm.Field, String> values) {
+        WPELoginForm.Field focused = form.getFocusedField();
+        WebPage current = page;
+        if (focused == null || current == null || current.view != this)
+            return;
+        long[] ids = new long[values.size()];
+        String[] texts = new String[values.size()];
+        int i = 0;
+        for (Map.Entry<WPELoginForm.Field, String> entry : values.entrySet()) {
+            ids[i] = entry.getKey().id;
+            texts[i++] = entry.getValue();
+        }
+        current.getWebKitWebView().autofillLoginForm(focused.id, ids, texts);
+    }
+
+    // Package-private: the page that the view shows tells of its login forms.
+    void onFocusedLoginForm(@Nullable WPELoginForm form) {
+        WPELoginForm.Listener listener = loginFormListener;
+        if (listener != null)
+            listener.onLoginFormFocused(this, form);
+    }
+
+    void onLoginFormSubmitted(@NonNull WPELoginForm form) {
+        WPELoginForm.Listener listener = loginFormListener;
+        if (listener != null)
+            listener.onLoginFormSubmitted(this, form);
     }
 
     // Android's Autofill fills login fields of the page, given by their virtual ids.
