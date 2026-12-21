@@ -376,7 +376,8 @@ public:
         , m_onWebProcessTerminated(getMethod<void(jint)>("onWebProcessTerminated"))
         , m_onCreateWindow(getMethod<jlong(jboolean)>("onCreateWindow"))
         , m_shouldOverrideUrlLoading(
-              getMethod<jboolean(jstring, jstring, jboolean, jboolean, jboolean, jboolean)>("shouldOverrideUrlLoading"))
+              getMethod<jboolean(jstring, jstring, jboolean, jboolean, jboolean, jboolean, jboolean)>(
+                  "shouldOverrideUrlLoading"))
         , m_onDownloadStarted(
               getMethod<void(jlong, jstring, jstring, jstring, jlong, jboolean, jstring)>("onDownloadStarted"))
         , m_onDownloadFailedBeforeResponse(getMethod<void(jstring, jint, jstring)>("onDownloadFailedBeforeResponse"))
@@ -478,7 +479,8 @@ public:
     const JNI::Method<void(jlong, jint, jstring, jstring, jstring)> m_onScriptDialog;
     const JNI::Method<void(jint)> m_onWebProcessTerminated;
     const JNI::Method<jlong(jboolean)> m_onCreateWindow;
-    const JNI::Method<jboolean(jstring, jstring, jboolean, jboolean, jboolean, jboolean)> m_shouldOverrideUrlLoading;
+    const JNI::Method<jboolean(jstring, jstring, jboolean, jboolean, jboolean, jboolean, jboolean)>
+        m_shouldOverrideUrlLoading;
     const JNI::Method<void(jlong, jstring, jstring, jstring, jlong, jboolean, jstring)> m_onDownloadStarted;
     const JNI::Method<void(jstring, jint, jstring)> m_onDownloadFailedBeforeResponse;
     const JNI::Method<void(jlong, jstringArray, jboolean)> m_onRunFileChooser;
@@ -1366,7 +1368,9 @@ bool JNIWebKitWebViewCache::shouldOverrideUrlLoading(
     return getJNIWebKitWebViewCache().m_shouldOverrideUrlLoading.invoke(bridge->m_javaRef.get(),
         static_cast<jstring>(jUri), static_cast<jstring>(jMethod), static_cast<jboolean>(isMainFrame),
         static_cast<jboolean>(webkit_navigation_action_is_user_gesture(action)),
-        static_cast<jboolean>(webkit_navigation_action_is_redirect(action)), static_cast<jboolean>(isNewWindow));
+        static_cast<jboolean>(webkit_navigation_action_is_redirect(action)), static_cast<jboolean>(isNewWindow),
+        static_cast<jboolean>(
+            webkit_navigation_action_get_navigation_type(action) == WEBKIT_NAVIGATION_TYPE_LINK_CLICKED));
 }
 
 // The most addresses whose navigations a page counts. A page that goes to more has no download with a gesture.

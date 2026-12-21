@@ -510,7 +510,8 @@ public final class WebKitWebView {
         WebKitWebView onCreateWindow(boolean isUserGesture);
 
         boolean shouldOverrideUrlLoading(@NonNull String uri, @NonNull String method, boolean isMainFrame,
-                                         boolean hasGesture, boolean isRedirect, boolean isForNewWindow);
+                                         boolean hasGesture, boolean isRedirect, boolean isForNewWindow,
+                                         boolean isLink);
         void onDownloadStarted(@NonNull WebKitDownload download);
 
         /**
@@ -686,10 +687,10 @@ public final class WebKitWebView {
     // WebKit waits for the answer, so it is given right away, on the main thread, where WebKit runs.
     @Keep
     private boolean shouldOverrideUrlLoading(String uri, String method, boolean isMainFrame, boolean hasGesture,
-                                             boolean isRedirect, boolean isForNewWindow) {
+                                             boolean isRedirect, boolean isForNewWindow, boolean isLink) {
         Listener currentListener = listener;
-        return currentListener != null &&
-            currentListener.shouldOverrideUrlLoading(uri, method, isMainFrame, hasGesture, isRedirect, isForNewWindow);
+        return currentListener != null && currentListener.shouldOverrideUrlLoading(uri, method, isMainFrame, hasGesture,
+                                                                                   isRedirect, isForNewWindow, isLink);
     }
 
     // The download waits until the listener sets its destination or cancels it, maybe later, or until the view is

@@ -1270,7 +1270,7 @@ public final class WebPage {
         public void onReceivedHttpError(@NonNull String uri, @NonNull String method, @NonNull String mimeType,
                                         int statusCode, boolean isMainFrame) {
             WPEResourceRequest request =
-                new HttpResourceRequest(Uri.parse(uri), method, isMainFrame, false, false, false);
+                new HttpResourceRequest(Uri.parse(uri), method, isMainFrame, false, false, false, false);
             WPEResourceResponse response = new WPEResourceResponse(mimeType, statusCode, Collections.emptyMap());
             client.onReceivedHttpError(WebPage.this, request, response);
         }
@@ -1279,7 +1279,8 @@ public final class WebPage {
         public void onReceivedError(@NonNull String uri, @NonNull String method, int errorCode,
                                     @NonNull String description) {
             Uri parsedUri = Uri.parse(uri);
-            client.onReceivedError(WebPage.this, new HttpResourceRequest(parsedUri, method, true, false, false, false),
+            client.onReceivedError(WebPage.this,
+                                   new HttpResourceRequest(parsedUri, method, true, false, false, false, false),
                                    loadError(parsedUri, errorCode, description));
         }
 
@@ -1361,10 +1362,11 @@ public final class WebPage {
 
         @Override
         public boolean shouldOverrideUrlLoading(@NonNull String uri, @NonNull String method, boolean isMainFrame,
-                                                boolean hasGesture, boolean isRedirect, boolean isForNewWindow) {
+                                                boolean hasGesture, boolean isRedirect, boolean isForNewWindow,
+                                                boolean isLink) {
             return client.shouldOverrideUrlLoading(
-                WebPage.this,
-                new HttpResourceRequest(Uri.parse(uri), method, isMainFrame, hasGesture, isRedirect, isForNewWindow));
+                WebPage.this, new HttpResourceRequest(Uri.parse(uri), method, isMainFrame, hasGesture, isRedirect,
+                                                      isForNewWindow, isLink));
         }
 
         @Override
@@ -2077,14 +2079,16 @@ public final class WebPage {
         private final boolean hasGesture;
         private final boolean isRedirect;
         private final boolean isForNewWindow;
+        private final boolean isLink;
         HttpResourceRequest(Uri uri, String method, boolean isForMainFrame, boolean hasGesture, boolean isRedirect,
-                            boolean isForNewWindow) {
+                            boolean isForNewWindow, boolean isLink) {
             this.uri = uri;
             this.method = method;
             this.isForMainFrame = isForMainFrame;
             this.hasGesture = hasGesture;
             this.isRedirect = isRedirect;
             this.isForNewWindow = isForNewWindow;
+            this.isLink = isLink;
         }
         @Override
         public @NonNull Uri getUrl() {
@@ -2113,6 +2117,11 @@ public final class WebPage {
         @Override
         public boolean isForNewWindow() {
             return isForNewWindow;
+        }
+
+        @Override
+        public boolean isLink() {
+            return isLink;
         }
     }
 }

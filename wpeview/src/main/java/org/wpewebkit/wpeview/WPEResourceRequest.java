@@ -66,4 +66,12 @@ public interface WPEResourceRequest {
      * @return whether the request is for a window to come.
      */
     default boolean isForNewWindow() { return false; }
+
+    /**
+     * Gets whether the navigation follows a link of the page, rather than coming from a script or a form of it. The
+     * redirects of such a navigation still count as one.
+     *
+     * @return whether the page goes to the address through a link.
+     */
+    default boolean isLink() { return false; }
 }
