@@ -586,6 +586,8 @@ public final class WebKitWebView {
         void onFocusedLoginFormChanged(@Nullable LoginForm form);
         /** The page is about to submit a login form, with the values it submits. */
         void onLoginFormSubmitted(@NonNull LoginForm form);
+        /** A content filter blocked a load of the page. */
+        void onContentBlocked();
     }
 
     private @Nullable Listener listener;
@@ -827,6 +829,13 @@ public final class WebKitWebView {
         Listener currentListener = listener;
         if (currentListener != null)
             MainLooperDispatcher.post(() -> currentListener.onFindResult(matchCount));
+    }
+
+    @Keep
+    private void onContentBlocked() {
+        Listener currentListener = listener;
+        if (currentListener != null)
+            MainLooperDispatcher.post(currentListener::onContentBlocked);
     }
 
     @Keep

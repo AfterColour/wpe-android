@@ -112,6 +112,14 @@ public class WebViewClient {
     public void onPageFinished(@NonNull WebView view, @NonNull String url) {}
 
     /**
+     * Notify the host application that a content filter of the page blocked a load, of the page itself or of one of its
+     * frames. Called once for each load that was blocked. A browser can count them, to tell the user how much its
+     * filters blocked. A load of a new page that a filter blocks counts for the page that stays.
+     * @param view The WebView that is initiating the callback.
+     */
+    public void onContentBlocked(@NonNull WebView view) {}
+
+    /**
      * Notify the host application that the current page's visited URL has been updated.
      * Mirrors {@code android.webkit.WebViewClient.doUpdateVisitedHistory}. Called once for each navigation that is
      * done: when a page commits, also for a reload, or when a navigation within the page changes the address or the

@@ -398,6 +398,7 @@ public:
         , m_onScriptMessage(getMethod<void(jstring, jstring, jlong)>("onScriptMessage"))
         , m_onFocusedLoginFormChanged(getMethod<LoginFormCallback>("onFocusedLoginFormChanged"))
         , m_onLoginFormSubmitted(getMethod<LoginFormCallback>("onLoginFormSubmitted"))
+        , m_onContentBlocked(getMethod<void()>("onContentBlocked"))
     {
         registerNativeMethods(JNI::NativeMethod<jlong(jlong, jlong, jlong, jlong, jlong)>("nativeInit", nativeInit),
             JNI::NativeMethod<jlong(jlong, jlong)>("nativeInitRelated", nativeInitRelated),
@@ -497,6 +498,7 @@ public:
     const JNI::Method<void(jstring, jstring, jlong)> m_onScriptMessage;
     const JNI::Method<LoginFormCallback> m_onFocusedLoginFormChanged;
     const JNI::Method<LoginFormCallback> m_onLoginFormSubmitted;
+    const JNI::Method<void()> m_onContentBlocked;
 
 private:
     static void onClose(WebKitWebView*, WebKitWebViewBridge* bridge);
@@ -566,6 +568,7 @@ private:
         const JNI::Method<LoginFormCallback>& method, WebKitWebViewBridge* bridge, WebKitLoginForm* form);
     static void onFocusedLoginFormChanged(GObject* obj, GParamSpec*, WebKitWebViewBridge* bridge);
     static void onLoginFormSubmitted(WebKitWebView* webView, WebKitLoginForm* form, WebKitWebViewBridge* bridge);
+    static void onContentBlocked(WebKitWebView* webView, WebKitWebViewBridge* bridge);
     static bool setPageIcons(WebKitWebViewBridge* bridge, WebKitImageList* icons);
 
     static WebKitWebViewBridge* createBridge(JNIEnv* env, jobject jniWebView, WebKitWebView* webView);
@@ -1134,6 +1137,12 @@ void JNIWebKitWebViewCache::onFocusedLoginFormChanged(GObject*, GParamSpec*, Web
     if (!reportLoginForm(getJNIWebKitWebViewCache().m_onFocusedLoginFormChanged, bridge,
             webkit_web_view_get_focused_login_form(bridge->m_webView)))
         Logging::logError("cannot deliver WebKitWebView onFocusedLoginFormChanged callback");
+}
+
+void JNIWebKitWebViewCache::onContentBlocked(WebKitWebView*, WebKitWebViewBridge* bridge)
+{
+    if (!getJNIWebKitWebViewCache().m_onContentBlocked.invoke(bridge->m_javaRef.get()))
+        Logging::logError("cannot deliver WebKitWebView onContentBlocked callback");
 }
 
 void JNIWebKitWebViewCache::onLoginFormSubmitted(WebKitWebView*, WebKitLoginForm* form, WebKitWebViewBridge* bridge)
@@ -2173,6 +2182,7 @@ WebKitWebViewBridge* JNIWebKitWebViewCache::createBridge(JNIEnv* env, jobject jn
         g_signal_connect(webView, "notify::page-icons", G_CALLBACK(onPageIconsChanged), bridge),
         g_signal_connect(webView, "notify::focused-login-form", G_CALLBACK(onFocusedLoginFormChanged), bridge),
         g_signal_connect(webView, "login-form-submitted", G_CALLBACK(onLoginFormSubmitted), bridge),
+        g_signal_connect(webView, "content-blocked", G_CALLBACK(onContentBlocked), bridge),
     };
     bridge->m_backForwardListChangedId = g_signal_connect(
         webkit_web_view_get_back_forward_list(webView), "changed", G_CALLBACK(onBackForwardListChanged), bridge);

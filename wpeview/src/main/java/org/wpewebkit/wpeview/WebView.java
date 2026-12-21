@@ -1362,6 +1362,13 @@ public class WebView extends FrameLayout {
         }
 
         @Override
+        public void onContentBlocked(@NonNull WebPage source) {
+            WebView target = target();
+            if (target != null)
+                target.viewClient.onContentBlocked(target);
+        }
+
+        @Override
         public void doUpdateVisitedHistory(@NonNull WebPage source, @NonNull String url, boolean isReload) {
             WebView target = target();
             if (target != null)

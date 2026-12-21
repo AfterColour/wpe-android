@@ -1333,6 +1333,11 @@ public final class WebPage {
                 view.onLoginFormSubmitted(new WPELoginForm(form));
         }
 
+        @Override
+        public void onContentBlocked() {
+            client.onContentBlocked(WebPage.this);
+        }
+
         // WebKit can only put the page of the new window in a view made for it, in this call.
         @Override
         public @Nullable WebKitWebView onCreateWindow(boolean isUserGesture) {

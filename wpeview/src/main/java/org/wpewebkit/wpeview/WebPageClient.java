@@ -104,6 +104,9 @@ public class WebPageClient {
     /** Tells the app that a page has finished loading. */
     public void onPageFinished(@NonNull WebPage page, @NonNull String url) {}
 
+    /** See {@link WebViewClient#onContentBlocked}. */
+    public void onContentBlocked(@NonNull WebPage page) {}
+
     /**
      * Tells the app that a navigation is done, as {@link WebViewClient#doUpdateVisitedHistory}.
      * {@link WebPage#canGoBack()} and {@link WebPage#canGoForward()} then return the new state.
