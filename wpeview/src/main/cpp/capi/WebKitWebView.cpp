@@ -165,8 +165,15 @@ struct WebKitWebViewBridge {
         // request of its page, or while a call into WebKit has not returned, and WebKit then still uses the web view.
         // So it goes in the next iteration of the main loop, ahead of the sources of default priority. The main loop is
         // woken up for it, as the WebView may be destroyed outside of it, and nothing else may wake it up soon.
+        // Dispose closes the page, whoever else has a reference: a function of a script that has not answered yet keeps
+        // one until its page is gone, and so would keep the page and its web process for good.
         g_idle_add_full(
-            G_PRIORITY_HIGH, +[](gpointer) -> gboolean { return G_SOURCE_REMOVE; }, m_webView, g_object_unref);
+            G_PRIORITY_HIGH,
+            +[](gpointer webView) -> gboolean {
+                g_object_run_dispose(G_OBJECT(webView));
+                return G_SOURCE_REMOVE;
+            },
+            m_webView, g_object_unref);
         g_main_context_wakeup(nullptr);
     }
 
