@@ -66,6 +66,14 @@ public final class WebKitSettings {
     public boolean getLoginFormAutofillEnabled() { return nativeGetLoginFormAutofillEnabled(mNativePtr); }
     public void setLoginFormAutofillEnabled(boolean flag) { nativeSetLoginFormAutofillEnabled(mNativePtr, flag); }
 
+    /** Whether pages can use the camera, the microphone and WebRTC. */
+    public boolean getWebRTCEnabled() { return nativeGetWebRTCEnabled(mNativePtr); }
+    public void setWebRTCEnabled(boolean flag) { nativeSetWebRTCEnabled(mNativePtr, flag); }
+
+    /** Whether pages get made up cameras and microphones in place of those of the device, for tests. */
+    public boolean getMockCaptureDevicesEnabled() { return nativeGetMockCaptureDevicesEnabled(mNativePtr); }
+    public void setMockCaptureDevicesEnabled(boolean flag) { nativeSetMockCaptureDevicesEnabled(mNativePtr, flag); }
+
     public boolean getDisableWebSecurity() { return nativeGetDisableWebSecurity(mNativePtr); }
     public void setDisableWebSecurity(boolean disable) { nativeSetDisableWebSecurity(mNativePtr, disable); }
 
@@ -98,6 +106,10 @@ public final class WebKitSettings {
     private native void nativeSetDisableWebSecurity(long nativePtr, boolean disable);
     private native boolean nativeGetAudiblePlaybackRequiresPageVisibility(long nativePtr);
     private native void nativeSetAudiblePlaybackRequiresPageVisibility(long nativePtr, boolean requires);
+    private native boolean nativeGetWebRTCEnabled(long nativePtr);
+    private native void nativeSetWebRTCEnabled(long nativePtr, boolean flag);
+    private native boolean nativeGetMockCaptureDevicesEnabled(long nativePtr);
+    private native void nativeSetMockCaptureDevicesEnabled(long nativePtr, boolean flag);
     private native boolean nativeGetZoomTextOnly(long nativePtr);
     private native void nativeSetZoomTextOnly(long nativePtr, boolean zoomTextOnly);
 }

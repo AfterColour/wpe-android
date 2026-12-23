@@ -59,6 +59,12 @@ public:
                 "nativeGetAudiblePlaybackRequiresPageVisibility", nativeGetAudiblePlaybackRequiresPageVisibility),
             JNI::NativeMethod<void(jlong, jboolean)>(
                 "nativeSetAudiblePlaybackRequiresPageVisibility", nativeSetAudiblePlaybackRequiresPageVisibility),
+            JNI::NativeMethod<jboolean(jlong)>("nativeGetWebRTCEnabled", nativeGetWebRTCEnabled),
+            JNI::NativeMethod<void(jlong, jboolean)>("nativeSetWebRTCEnabled", nativeSetWebRTCEnabled),
+            JNI::NativeMethod<jboolean(jlong)>(
+                "nativeGetMockCaptureDevicesEnabled", nativeGetMockCaptureDevicesEnabled),
+            JNI::NativeMethod<void(jlong, jboolean)>(
+                "nativeSetMockCaptureDevicesEnabled", nativeSetMockCaptureDevicesEnabled),
             JNI::NativeMethod<jboolean(jlong)>("nativeGetZoomTextOnly", nativeGetZoomTextOnly),
             JNI::NativeMethod<void(jlong, jboolean)>("nativeSetZoomTextOnly", nativeSetZoomTextOnly));
     }
@@ -128,6 +134,8 @@ private:
     DEFINE_BOOL_SETTER_GETTER(DisableWebSecurity, disable_web_security)
     DEFINE_BOOL_SETTER_GETTER(ZoomTextOnly, zoom_text_only)
     DEFINE_BOOL_SETTER_GETTER(LoginFormAutofillEnabled, enable_login_form_autofill)
+    DEFINE_BOOL_SETTER_GETTER(WebRTCEnabled, enable_webrtc)
+    DEFINE_BOOL_SETTER_GETTER(MockCaptureDevicesEnabled, enable_mock_capture_devices)
 
 #undef DEFINE_BOOL_SETTER_GETTER
     // NOLINTEND(cppcoreguidelines-macro-usage)

@@ -64,6 +64,13 @@ public final class WebKitWebView {
     // What a permission request asks for, as a set of these flags, which the native side maps WebKit's requests to.
     public static final int PERMISSION_LOCATION = 1;
     public static final int PERMISSION_NOTIFICATIONS = 1 << 1;
+    public static final int PERMISSION_CAMERA = 1 << 2;
+    public static final int PERMISSION_MICROPHONE = 1 << 3;
+
+    // Mirrors WebKitMediaCaptureState.
+    public static final int CAPTURE_STATE_NONE = 0;
+    public static final int CAPTURE_STATE_ACTIVE = 1;
+    public static final int CAPTURE_STATE_MUTED = 2;
 
     // Mirrors WebKitPermissionState.
     public static final int PERMISSION_STATE_GRANTED = 0;
@@ -297,6 +304,12 @@ public final class WebKitWebView {
     public void setMuted(boolean muted) {
         if (mNativePtr != 0)
             nativeSetIsMuted(mNativePtr, muted);
+    }
+
+    /** Sets both to one of the {@code CAPTURE_STATE_*} values, for what the page captures now. */
+    public void setCaptureState(int state) {
+        if (mNativePtr != 0)
+            nativeSetCaptureState(mNativePtr, state);
     }
 
     public void setContentFilters(@NonNull long[] filterPtrs) {
@@ -533,6 +546,9 @@ public final class WebKitWebView {
         void onHttpAuthRequestCancelled(long requestId);
 
         void onPlayingAudioChanged(boolean isPlayingAudio);
+
+        /** The page started, paused or ended using the camera or the microphone: {@code CAPTURE_STATE_*} values. */
+        void onCaptureStateChanged(int camera, int microphone);
 
         /**
          * The web process of the page stopped answering in time, or answers again. WebKit makes it responsive again
@@ -847,6 +863,13 @@ public final class WebKitWebView {
     }
 
     @Keep
+    private void onCaptureStateChanged(int camera, int microphone) {
+        Listener currentListener = listener;
+        if (currentListener != null)
+            MainLooperDispatcher.post(() -> currentListener.onCaptureStateChanged(camera, microphone));
+    }
+
+    @Keep
     private void onIsWebProcessResponsiveChanged(boolean isResponsive) {
         Listener currentListener = listener;
         if (currentListener != null)
@@ -1080,6 +1103,7 @@ public final class WebKitWebView {
     static native void nativeReplyToScriptMessage(long replyPtr, @Nullable String answer);
     private native void nativeSetCorsAllowlist(long nativePtr, @NonNull String[] patterns);
     private native void nativeSetIsMuted(long nativePtr, boolean muted);
+    private native void nativeSetCaptureState(long nativePtr, int state);
     private native boolean nativeIsMuted(long nativePtr);
     private native void nativeFindSearch(long nativePtr, @NonNull String text, int options, int maxMatchCount);
     private native void nativeFindFinish(long nativePtr);

@@ -202,6 +202,9 @@ public final class WebPage {
     boolean inputFieldFocused;
     // Whether the page plays audio, as it last reported.
     boolean playingAudio;
+    // What the page captures, as it last reported: CAPTURE_STATE_* values of WebKitWebView.
+    int cameraState = WebKitWebView.CAPTURE_STATE_NONE;
+    int microphoneState = WebKitWebView.CAPTURE_STATE_NONE;
     // Whether the web process of the page answers in time, as WebKit last reported. A process that ended is responsive.
     boolean webProcessResponsive = true;
     // Whether the page was muted when it was destroyed.
@@ -505,6 +508,32 @@ public final class WebPage {
      * {@link WebPageChromeClient#onPlayingAudioChanged} tells when it changes. It is false once the page is destroyed.
      */
     public boolean isPlayingAudio() { return playingAudio; }
+
+    /**
+     * Whether the page uses a camera now. It does not while it, or the app with {@link #setCaptureMuted}, has the
+     * camera muted. {@link WebPageChromeClient#onCaptureStateChanged} tells when it changes.
+     */
+    public boolean isUsingCamera() { return cameraState == WebKitWebView.CAPTURE_STATE_ACTIVE; }
+
+    /** Whether the page uses the microphone now, as {@link #isUsingCamera} tells of the camera. */
+    public boolean isUsingMicrophone() { return microphoneState == WebKitWebView.CAPTURE_STATE_ACTIVE; }
+
+    /** Whether the page has a camera or the microphone, also while they are muted. */
+    public boolean isCapturing() {
+        return cameraState != WebKitWebView.CAPTURE_STATE_NONE || microphoneState != WebKitWebView.CAPTURE_STATE_NONE;
+    }
+
+    /** Mutes or unmutes the camera and the microphone that the page has. The page is told, and can show it. */
+    public void setCaptureMuted(boolean muted) {
+        checkThread();
+        webKitWebView.setCaptureState(muted ? WebKitWebView.CAPTURE_STATE_MUTED : WebKitWebView.CAPTURE_STATE_ACTIVE);
+    }
+
+    /** Takes the camera and the microphone from the page, which has to ask for them again. */
+    public void stopCapture() {
+        checkThread();
+        webKitWebView.setCaptureState(WebKitWebView.CAPTURE_STATE_NONE);
+    }
 
     /**
      * Returns the icon of the page in a bitmap that fits a square of {@code size} by {@code size} pixels, or null while
@@ -1135,6 +1164,8 @@ public final class WebPage {
         endNotifications();
         closingNotifications.clear();
         playingAudio = false;
+        cameraState = WebKitWebView.CAPTURE_STATE_NONE;
+        microphoneState = WebKitWebView.CAPTURE_STATE_NONE;
         webProcessResponsive = true;
         inputFieldFocused = false;
         settings.detach();
@@ -1426,6 +1457,15 @@ public final class WebPage {
         }
 
         @Override
+        public void onCaptureStateChanged(int camera, int microphone) {
+            if (destroyed || (cameraState == camera && microphoneState == microphone))
+                return;
+            cameraState = camera;
+            microphoneState = microphone;
+            chromeClient.onCaptureStateChanged(WebPage.this);
+        }
+
+        @Override
         public void onWebProcessResponsiveChanged(boolean isResponsive) {
             if (destroyed || webProcessResponsive == isResponsive)
                 return;
@@ -1599,6 +1639,10 @@ public final class WebPage {
             names.add(WPEPermissionRequest.RESOURCE_LOCATION);
         if ((resources & WebKitWebView.PERMISSION_NOTIFICATIONS) != 0)
             names.add(WPEPermissionRequest.RESOURCE_NOTIFICATIONS);
+        if ((resources & WebKitWebView.PERMISSION_CAMERA) != 0)
+            names.add(WPEPermissionRequest.RESOURCE_CAMERA);
+        if ((resources & WebKitWebView.PERMISSION_MICROPHONE) != 0)
+            names.add(WPEPermissionRequest.RESOURCE_MICROPHONE);
         return names.toArray(new String[0]);
     }
 

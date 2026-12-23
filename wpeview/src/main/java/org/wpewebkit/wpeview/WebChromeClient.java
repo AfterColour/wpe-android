@@ -74,6 +74,12 @@ public class WebChromeClient {
     public void onPlayingAudioChanged(@NonNull WebView view, boolean isPlayingAudio) {}
 
     /**
+     * Tells the app that the page started or stopped using a camera or the microphone: see
+     * {@link WebPageChromeClient#onCaptureStateChanged}.
+     */
+    public void onCaptureStateChanged(@NonNull WebView view) {}
+
+    /**
      * Tells the app that the icon of the page changed, as {@link WebView#getFavicon} returns it, for example to show it
      * in the page's tab: see {@link WebPageChromeClient#onFaviconChanged}.
      */

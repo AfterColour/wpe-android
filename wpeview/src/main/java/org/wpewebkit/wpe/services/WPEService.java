@@ -24,11 +24,14 @@ package org.wpewebkit.wpe.services;
 
 import android.app.Service;
 import android.content.Intent;
+import android.hardware.display.DisplayManager;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.ParcelFileDescriptor;
 import android.os.RemoteException;
 import android.util.Log;
+import android.view.Display;
+import android.view.Surface;
 
 import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
@@ -43,6 +46,9 @@ public abstract class WPEService extends Service {
     // The app's process that this process serves, for the call from native code below. Each process runs one service.
     // Package-private: set from the binder inner class (avoids a synthetic accessor).
     static volatile @Nullable IWPEServiceHost currentServiceHost = null;
+
+    // The displays of the device, for the call from native code below.
+    private static volatile @Nullable DisplayManager displayManager = null;
 
     private final IWPEService.Stub binder = new IWPEService.Stub() {
         private IWPEServiceHost serviceHost = null;
@@ -94,6 +100,14 @@ public abstract class WPEService extends Service {
         }
     }
 
+    // Called from native code (DisplayRotation.cpp) while a page uses a camera, to turn its frames upright.
+    @Keep
+    private static int getDisplayRotation() {
+        DisplayManager manager = displayManager;
+        Display display = manager != null ? manager.getDisplay(Display.DEFAULT_DISPLAY) : null;
+        return display != null ? display.getRotation() : Surface.ROTATION_0;
+    }
+
     protected static native void setupNativeEnvironment(@NonNull String[] envStringsArray);
     protected static native void initializeNativeMain(long pid, int processType, int fd);
 
@@ -104,6 +118,7 @@ public abstract class WPEService extends Service {
     public void onCreate() {
         Log.d(LOGTAG, "onCreate()");
         super.onCreate();
+        displayManager = getApplicationContext().getSystemService(DisplayManager.class);
         setupServiceEnvironment();
     }
 

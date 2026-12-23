@@ -67,6 +67,18 @@ public abstract class WPEPermissionRequest {
      */
     public static final String RESOURCE_NOTIFICATIONS = "org.wpewebkit.resource.NOTIFICATIONS";
 
+    /**
+     * A camera, for {@code navigator.mediaDevices.getUserMedia()}, which a page can call once
+     * {@link WebSettings#setWebRTCEnabled} is on and its address is secure. Grant it only while the app holds Android's
+     * {@code CAMERA} permission: without it, the page gets a camera that shows nothing. A page that asks for the
+     * microphone too gets both or neither. {@link WebPageChromeClient#onCaptureStateChanged} tells while the page uses
+     * them.
+     */
+    public static final String RESOURCE_CAMERA = "org.wpewebkit.resource.CAMERA";
+
+    /** The microphone, as {@link #RESOURCE_CAMERA}, with Android's {@code RECORD_AUDIO} permission. */
+    public static final String RESOURCE_MICROPHONE = "org.wpewebkit.resource.MICROPHONE";
+
     // Only WPEView makes requests.
     WPEPermissionRequest() {}
 

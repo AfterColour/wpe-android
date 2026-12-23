@@ -17,6 +17,7 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
  */
 
+#include "DisplayRotation.h"
 #include "Environment.h"
 #include "Init.h"
 #include "LocalNetwork.h"
@@ -66,6 +67,8 @@ void initializeNativeMain(JNIEnv* /*env*/, jclass /*klass*/, jlong pid, jint typ
 
     if (processType == ProcessType::NetworkProcess)
         LocalNetwork::watchConnections();
+    else if (processType == ProcessType::WebProcess)
+        DisplayRotation::initialize();
 
     static constexpr size_t NUMBER_BUFFER_SIZE = 32;
     char arg1String[NUMBER_BUFFER_SIZE];

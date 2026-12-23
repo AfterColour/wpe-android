@@ -86,6 +86,14 @@ public class WebPageChromeClient {
     public void onPlayingAudioChanged(@NonNull WebPage page, boolean isPlayingAudio) {}
 
     /**
+     * Tells the app that the page started or stopped using a camera or the microphone, for example to show it to the
+     * user. {@link WebPage#isUsingCamera}, {@link WebPage#isUsingMicrophone} and {@link WebPage#isCapturing} return it.
+     * To go on in the background, the app needs a foreground service of the types {@code camera} and
+     * {@code microphone}, which it starts while it is visible.
+     */
+    public void onCaptureStateChanged(@NonNull WebPage page) {}
+
+    /**
      * Tells the app that the icon of the page changed, as {@link WebPage#getFavicon} returns it: the page loaded its
      * icons, or got those kept for its address, or a new page committed. It comes again when a page loads the same
      * icons again, as on a reload. When a new page commits, the page has no icon before

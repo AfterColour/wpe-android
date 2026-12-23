@@ -1496,6 +1496,13 @@ public class WebView extends FrameLayout {
         }
 
         @Override
+        public void onCaptureStateChanged(@NonNull WebPage source) {
+            WebView target = target();
+            if (target != null)
+                target.chromeClient.onCaptureStateChanged(target);
+        }
+
+        @Override
         public void onFaviconChanged(@NonNull WebPage source) {
             WebView target = target();
             if (target != null)

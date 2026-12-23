@@ -72,6 +72,8 @@ public class WebSettings {
     private boolean developerExtrasEnabled;
     private boolean disableWebSecurity;
     private boolean audiblePlaybackRequiresPageVisibility;
+    private boolean webRTCEnabled;
+    private boolean mockCaptureDevicesEnabled;
     // Not a WebKit setting: the WebView reads it for the input method.
     private boolean personalizedLearningEnabled = true;
     // Not a WebKit setting either: the WebView reads it for Android's Autofill, and hears of each change through the
@@ -148,6 +150,8 @@ public class WebSettings {
         developerExtrasEnabled = settings.getDeveloperExtrasEnabled();
         disableWebSecurity = settings.getDisableWebSecurity();
         audiblePlaybackRequiresPageVisibility = settings.getAudiblePlaybackRequiresPageVisibility();
+        webRTCEnabled = settings.getWebRTCEnabled();
+        mockCaptureDevicesEnabled = settings.getMockCaptureDevicesEnabled();
         settings = null;
         webView = null;
         autofillModeListener = null;
@@ -229,6 +233,33 @@ public class WebSettings {
             settings.setAudiblePlaybackRequiresPageVisibility(require);
         else
             audiblePlaybackRequiresPageVisibility = require;
+    }
+
+    public boolean getWebRTCEnabled() { return settings != null ? settings.getWebRTCEnabled() : webRTCEnabled; }
+    /**
+     * Lets pages make calls: they can ask for the camera and the microphone, as in {@link WPEPermissionRequest}, and
+     * connect to other devices with WebRTC. Set it before loading the page. The default is false: pages find no
+     * {@code RTCPeerConnection}.
+     */
+    public void setWebRTCEnabled(boolean flag) {
+        if (settings != null)
+            settings.setWebRTCEnabled(flag);
+        else
+            webRTCEnabled = flag;
+    }
+
+    public boolean getMockCaptureDevicesEnabled() {
+        return settings != null ? settings.getMockCaptureDevicesEnabled() : mockCaptureDevicesEnabled;
+    }
+    /**
+     * Gives pages made up cameras and microphones, with a moving picture and a beep, in place of those of the device,
+     * for tests. They need no permission of Android. The default is false.
+     */
+    public void setMockCaptureDevicesEnabled(boolean flag) {
+        if (settings != null)
+            settings.setMockCaptureDevicesEnabled(flag);
+        else
+            mockCaptureDevicesEnabled = flag;
     }
 
     public boolean getPersonalizedLearningEnabled() { return personalizedLearningEnabled; }

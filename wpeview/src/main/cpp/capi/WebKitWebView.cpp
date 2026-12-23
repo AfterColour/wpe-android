@@ -395,6 +395,7 @@ public:
               getMethod<void(jlong, jstring, jint, jstring, jstring, jboolean, jboolean)>("onAuthenticate"))
         , m_onAuthenticationCancelled(getMethod<void(jlong)>("onAuthenticationCancelled"))
         , m_onIsPlayingAudioChanged(getMethod<void(jboolean)>("onIsPlayingAudioChanged"))
+        , m_onCaptureStateChanged(getMethod<void(jint, jint)>("onCaptureStateChanged"))
         , m_onIsWebProcessResponsiveChanged(getMethod<void(jboolean)>("onIsWebProcessResponsiveChanged"))
         , m_onFindResult(getMethod<void(jint)>("onFindResult"))
         , m_onPermissionRequest(getMethod<void(jlong, jint, jstring)>("onPermissionRequest"))
@@ -451,6 +452,7 @@ public:
             JNI::NativeMethod<void(jlong, jlong, jstring, jstring)>("nativeAuthenticate", nativeAuthenticate),
             JNI::NativeMethod<void(jlong, jlong)>("nativeAuthenticationCancel", nativeAuthenticationCancel),
             JNI::NativeMethod<void(jlong, jboolean)>("nativeSetIsMuted", nativeSetIsMuted),
+            JNI::NativeMethod<void(jlong, jint)>("nativeSetCaptureState", nativeSetCaptureState),
             JNI::NativeMethod<jboolean(jlong)>("nativeIsMuted", nativeIsMuted),
             JNI::NativeMethod<void(jlong, jlongArray)>("nativeSetContentFilters", nativeSetContentFilters),
             JNI::NativeMethod<void(jlong)>("nativeClearUserScripts", nativeClearUserScripts),
@@ -496,6 +498,7 @@ public:
     const JNI::Method<void(jlong, jstring, jint, jstring, jstring, jboolean, jboolean)> m_onAuthenticate;
     const JNI::Method<void(jlong)> m_onAuthenticationCancelled;
     const JNI::Method<void(jboolean)> m_onIsPlayingAudioChanged;
+    const JNI::Method<void(jint, jint)> m_onCaptureStateChanged;
     const JNI::Method<void(jboolean)> m_onIsWebProcessResponsiveChanged;
     const JNI::Method<void(jint)> m_onFindResult;
     const JNI::Method<void(jlong, jint, jstring)> m_onPermissionRequest;
@@ -549,6 +552,7 @@ private:
     static void onAuthenticationCancelled(WebKitAuthenticationRequest* request, WebKitWebViewBridge* bridge);
     static void answerAuthentication(WebKitWebViewBridge* bridge, jlong requestId, WebKitCredential* credential);
     static void onIsPlayingAudioChanged(GObject* obj, GParamSpec*, WebKitWebViewBridge* bridge);
+    static void onCaptureStateChanged(GObject* obj, GParamSpec*, WebKitWebViewBridge* bridge);
     static void onIsWebProcessResponsiveChanged(GObject* obj, GParamSpec*, WebKitWebViewBridge* bridge);
     static void reportIsWebProcessResponsive(WebKitWebViewBridge* bridge, bool isResponsive);
     static void onFoundText(WebKitFindController*, guint matchCount, WebKitWebViewBridge* bridge);
@@ -626,6 +630,7 @@ private:
         JNIEnv*, jobject, jlong nativePtr, jlong requestId, jstring username, jstring password);
     static void nativeAuthenticationCancel(JNIEnv*, jobject, jlong nativePtr, jlong requestId);
     static void nativeSetIsMuted(JNIEnv*, jobject, jlong nativePtr, jboolean muted);
+    static void nativeSetCaptureState(JNIEnv*, jobject, jlong nativePtr, jint state);
     static jboolean nativeIsMuted(JNIEnv*, jobject, jlong nativePtr);
     static void nativeSetContentFilters(JNIEnv*, jobject, jlong nativePtr, jlongArray filterPtrs);
     static gboolean onScriptMessage(WebKitUserContentManager* manager, JSCValue* value, WebKitScriptMessageReply* reply,
@@ -658,6 +663,8 @@ static const JNIWebKitWebViewCache& getJNIWebKitWebViewCache()
 // The PERMISSION_* flags of WebKitWebView.java, for the kinds of permission that WPEView passes to the app.
 static constexpr jint permissionLocation = 1;
 static constexpr jint permissionNotifications = 1 << 1;
+static constexpr jint permissionCamera = 1 << 2;
+static constexpr jint permissionMicrophone = 1 << 3;
 
 // What a permission request asks for, or 0 for the kinds that WPEView does not pass to the app yet.
 static jint permissionResources(WebKitPermissionRequest* request)
@@ -666,6 +673,14 @@ static jint permissionResources(WebKitPermissionRequest* request)
         return permissionLocation;
     if (WEBKIT_IS_NOTIFICATION_PERMISSION_REQUEST(request))
         return permissionNotifications;
+    if (WEBKIT_IS_USER_MEDIA_PERMISSION_REQUEST(request)) {
+        auto* userMediaRequest = WEBKIT_USER_MEDIA_PERMISSION_REQUEST(request);
+        // Android has no screen capture for WebKit yet.
+        if (webkit_user_media_permission_is_for_display_device(userMediaRequest))
+            return 0;
+        return (webkit_user_media_permission_is_for_video_device(userMediaRequest) ? permissionCamera : 0)
+            | (webkit_user_media_permission_is_for_audio_device(userMediaRequest) ? permissionMicrophone : 0);
+    }
     return 0;
 }
 
@@ -677,6 +692,10 @@ static jint permissionResourceForQuery(const char* name)
         return permissionLocation;
     if (!g_strcmp0(name, "notifications"))
         return permissionNotifications;
+    if (!g_strcmp0(name, "camera"))
+        return permissionCamera;
+    if (!g_strcmp0(name, "microphone"))
+        return permissionMicrophone;
     return 0;
 }
 
@@ -919,6 +938,17 @@ void JNIWebKitWebViewCache::onIsPlayingAudioChanged(GObject* obj, GParamSpec*, W
     if (!getJNIWebKitWebViewCache().m_onIsPlayingAudioChanged.invoke(
             bridge->m_javaRef.get(), static_cast<jboolean>(isPlayingAudio)))
         Logging::logError("cannot deliver WebKitWebView onIsPlayingAudioChanged callback");
+}
+
+// The page started, paused or ended using a camera or the microphone. Java is told of both together, with the
+// CAPTURE_STATE_* values of WebKitWebView.java, which are those of WebKit.
+void JNIWebKitWebViewCache::onCaptureStateChanged(GObject* obj, GParamSpec*, WebKitWebViewBridge* bridge)
+{
+    auto* webView = WEBKIT_WEB_VIEW(obj);
+    if (!getJNIWebKitWebViewCache().m_onCaptureStateChanged.invoke(bridge->m_javaRef.get(),
+            static_cast<jint>(webkit_web_view_get_camera_capture_state(webView)),
+            static_cast<jint>(webkit_web_view_get_microphone_capture_state(webView))))
+        Logging::logError("cannot deliver WebKitWebView onCaptureStateChanged callback");
 }
 
 // Sets the icons of the page shown, or none, and tells Java if they changed. Returns whether it told Java, which may
@@ -2185,6 +2215,8 @@ WebKitWebViewBridge* JNIWebKitWebViewCache::createBridge(JNIEnv* env, jobject jn
         g_signal_connect(webView, "run-color-chooser", G_CALLBACK(onRunColorChooser), bridge),
         g_signal_connect(webView, "authenticate", G_CALLBACK(onAuthenticate), bridge),
         g_signal_connect(webView, "notify::is-playing-audio", G_CALLBACK(onIsPlayingAudioChanged), bridge),
+        g_signal_connect(webView, "notify::camera-capture-state", G_CALLBACK(onCaptureStateChanged), bridge),
+        g_signal_connect(webView, "notify::microphone-capture-state", G_CALLBACK(onCaptureStateChanged), bridge),
         g_signal_connect(
             webView, "notify::is-web-process-responsive", G_CALLBACK(onIsWebProcessResponsiveChanged), bridge),
         g_signal_connect(webView, "permission-request", G_CALLBACK(onPermissionRequest), bridge),
@@ -2695,6 +2727,15 @@ jboolean JNIWebKitWebViewCache::nativeCanGoForward(JNIEnv*, jobject, jlong nativ
 void JNIWebKitWebViewCache::nativeSetIsMuted(JNIEnv*, jobject, jlong nativePtr, jboolean muted)
 {
     webkit_web_view_set_is_muted(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView, muted);
+}
+
+// Ends, pauses or resumes what the page captures. WebKit ignores it for a device that the page does not use, and for
+// one whose capture ended: only the page can start it.
+void JNIWebKitWebViewCache::nativeSetCaptureState(JNIEnv*, jobject, jlong nativePtr, jint state)
+{
+    auto* webView = JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView;
+    webkit_web_view_set_camera_capture_state(webView, static_cast<WebKitMediaCaptureState>(state));
+    webkit_web_view_set_microphone_capture_state(webView, static_cast<WebKitMediaCaptureState>(state));
 }
 
 void JNIWebKitWebViewCache::nativeSetContentFilters(JNIEnv*, jobject, jlong nativePtr, jlongArray filterPtrs)
