@@ -18,12 +18,18 @@
 
 #include "Sandbox.h"
 
+#include "CrashLog.h"
 #include "FileBrokerProtocol.h"
 #include "Logging.h"
 
+#define EGL_EGLEXT_PROTOTYPES
+#define GL_GLEXT_PROTOTYPES
 #include <EGL/egl.h>
+#include <EGL/eglext.h>
 #include <GLES2/gl2.h>
+#include <GLES2/gl2ext.h>
 #include <algorithm>
+#include <android/hardware_buffer.h>
 #include <array>
 #include <atomic>
 #include <cerrno>
@@ -477,6 +483,45 @@ void openOwnDevices()
     }
 }
 
+// Draws into a buffer of graphics memory as WebKit does for a page. The libraries of the device for such memory open
+// their files on first use, which differ from maker to maker, and end the process if they cannot.
+void drawToBuffer(EGLDisplay display)
+{
+    AHardwareBuffer_Desc description = {};
+    description.width = 64;
+    description.height = 64;
+    description.layers = 1;
+    description.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+    description.usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE
+        | AHARDWAREBUFFER_USAGE_CPU_READ_RARELY;
+    AHardwareBuffer* buffer = nullptr;
+    if (AHardwareBuffer_allocate(&description, &buffer))
+        return;
+    const std::array<EGLint, 3> attributes = {EGL_IMAGE_PRESERVED_KHR, EGL_TRUE, EGL_NONE};
+    auto* image = eglCreateImageKHR(
+        display, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID, eglGetNativeClientBufferANDROID(buffer), attributes.data());
+    if (image != EGL_NO_IMAGE_KHR) {
+        GLuint texture = 0;
+        GLuint framebuffer = 0;
+        glGenTextures(1, &texture);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glEGLImageTargetTexture2DOES(GL_TEXTURE_2D, image);
+        glGenFramebuffers(1, &framebuffer);
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glFinish();
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDeleteFramebuffers(1, &framebuffer);
+        glDeleteTextures(1, &texture);
+        eglDestroyImageKHR(display, image);
+    }
+    void* pixels = nullptr;
+    if (!AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_RARELY, -1, nullptr, &pixels))
+        AHardwareBuffer_unlock(buffer, nullptr);
+    AHardwareBuffer_release(buffer);
+}
+
 // Starts the driver of the GPU, which may need more than it gets in the sandbox.
 void startGpu()
 {
@@ -496,6 +541,7 @@ void startGpu()
     if (eglMakeCurrent(display, surface, surface, context)) {
         glClear(GL_COLOR_BUFFER_BIT);
         glFinish();
+        drawToBuffer(display);
         eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     }
     eglDestroySurface(display, surface);
@@ -506,6 +552,7 @@ void startGpu()
 
 void Sandbox::enter(int brokerSocket)
 {
+    CrashLog::start();
     startGpu();
     openOwnDevices();
     // Without this, the kernel hides the files of the process in /proc even from the app's own process, which opens

@@ -156,7 +156,7 @@ target_link_libraries(
 
 # libWPEAndroidService
 add_library(WPEAndroidService SHARED Service/EntryPoint.cpp Service/DisplayRotation.cpp Service/LocalNetwork.cpp
-                                     Service/Sandbox.cpp)
+                                     Service/CrashLog.cpp Service/Sandbox.cpp)
 target_configure_quality(WPEAndroidService)
 target_link_libraries(
     WPEAndroidService

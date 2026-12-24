@@ -43,6 +43,11 @@ using FileBrokerProtocol::Request;
 using FileBrokerProtocol::Response;
 
 constexpr std::array SYSTEM_FOLDERS = {"/system/", "/system_ext/", "/product/", "/vendor/", "/odm/", "/apex/",
+    // Those that makers add for their variants of Android.
+    "/mi_ext/", "/cust/", "/oem/", "/prism/", "/optics/", "/hw_product/", "/my_product/", "/my_region/", "/my_stock/",
+    "/my_heytap/", "/my_carrier/", "/my_company/", "/my_bigball/", "/my_engineering/", "/my_manifest/",
+    // Fonts of themes.
+    "/data/system/theme/fonts/", "/data/system/fonts/", "/data/app_fonts/", "/data/format_unclear/font/",
     "/linkerconfig/", "/data/fonts/", "/data/dalvik-cache/", "/data/resource-cache/", "/dev/__properties__/",
     "/sys/fs/selinux/policy_capabilities/", "/sys/devices/system/cpu/", "/sys/kernel/mm/transparent_hugepage/"};
 
@@ -51,7 +56,9 @@ constexpr std::array SYSTEM_FILES = {"/proc/cpuinfo", "/proc/meminfo", "/proc/st
     "/proc/sys/vm/max_map_count", "/proc/sys/kernel/random/boot_id"};
 
 // The process opens those of the graphics driver itself, before it enters the sandbox.
-constexpr std::array DEVICES = {"/dev/null", "/dev/zero", "/dev/random", "/dev/urandom", "/dev/pvr_sync"};
+constexpr std::array DEVICES = {"/dev/null", "/dev/zero", "/dev/random", "/dev/urandom", "/dev/pvr_sync",
+    // Graphics memory before /dev/dma_heap, and the driver between it and the GPU on chips of MediaTek.
+    "/dev/ion", "/proc/ged"};
 constexpr std::array DEVICE_PREFIXES = {"/dev/ashmem", "/dev/dri/", "/dev/dma_heap/", "/dev/goldfish_"};
 
 // The files of /proc about the process itself. Among those left out is the one to its memory.
