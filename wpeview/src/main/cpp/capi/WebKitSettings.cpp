@@ -65,6 +65,10 @@ public:
                 "nativeGetMockCaptureDevicesEnabled", nativeGetMockCaptureDevicesEnabled),
             JNI::NativeMethod<void(jlong, jboolean)>(
                 "nativeSetMockCaptureDevicesEnabled", nativeSetMockCaptureDevicesEnabled),
+            JNI::NativeMethod<jboolean(jlong)>(
+                "nativeGetFingerprintingProtectionEnabled", nativeGetFingerprintingProtectionEnabled),
+            JNI::NativeMethod<void(jlong, jboolean)>(
+                "nativeSetFingerprintingProtectionEnabled", nativeSetFingerprintingProtectionEnabled),
             JNI::NativeMethod<jboolean(jlong)>("nativeGetZoomTextOnly", nativeGetZoomTextOnly),
             JNI::NativeMethod<void(jlong, jboolean)>("nativeSetZoomTextOnly", nativeSetZoomTextOnly));
     }
@@ -166,6 +170,37 @@ private:
     static void nativeSetAudiblePlaybackRequiresPageVisibility(JNIEnv*, jobject, jlong settingsPtr, jboolean flag)
     {
         if (WebKitFeature* feature = requiresPageVisibilityToPlayAudio()) {
+            webkit_settings_set_feature_enabled(
+                JNI::from_jlong<WebKitSettings>(settingsPtr), feature, static_cast<gboolean>(flag));
+        }
+    }
+
+    // A WebKit preference too: noise in what pages read back from canvases and audio, the size of the view for that of
+    // the screen, and Global Privacy Control. WebKit applies it to a page as it loads.
+    static WebKitFeature* fingerprintingProtections()
+    {
+        static WebKitFeature* const feature = [] {
+            g_autoptr(WebKitFeatureList) features = webkit_settings_get_all_features();
+            WebKitFeature* found = webkit_feature_list_find(features, "FingerprintingProtections");
+            if (!found) {
+                Logging::logError("WebKitSettings: WebKit has no FingerprintingProtections feature");
+                return static_cast<WebKitFeature*>(nullptr);
+            }
+            return webkit_feature_ref(found);
+        }();
+        return feature;
+    }
+
+    static jboolean nativeGetFingerprintingProtectionEnabled(JNIEnv*, jobject, jlong settingsPtr)
+    {
+        WebKitFeature* feature = fingerprintingProtections();
+        return static_cast<jboolean>(
+            feature && webkit_settings_get_feature_enabled(JNI::from_jlong<WebKitSettings>(settingsPtr), feature));
+    }
+
+    static void nativeSetFingerprintingProtectionEnabled(JNIEnv*, jobject, jlong settingsPtr, jboolean flag)
+    {
+        if (WebKitFeature* feature = fingerprintingProtections()) {
             webkit_settings_set_feature_enabled(
                 JNI::from_jlong<WebKitSettings>(settingsPtr), feature, static_cast<gboolean>(flag));
         }

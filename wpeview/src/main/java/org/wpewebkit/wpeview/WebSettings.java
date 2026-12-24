@@ -73,6 +73,7 @@ public class WebSettings {
     private boolean disableWebSecurity;
     private boolean audiblePlaybackRequiresPageVisibility;
     private boolean webRTCEnabled;
+    private boolean fingerprintingProtectionEnabled;
     private boolean mockCaptureDevicesEnabled;
     // Not a WebKit setting: the WebView reads it for the input method.
     private boolean personalizedLearningEnabled = true;
@@ -151,6 +152,7 @@ public class WebSettings {
         disableWebSecurity = settings.getDisableWebSecurity();
         audiblePlaybackRequiresPageVisibility = settings.getAudiblePlaybackRequiresPageVisibility();
         webRTCEnabled = settings.getWebRTCEnabled();
+        fingerprintingProtectionEnabled = settings.getFingerprintingProtectionEnabled();
         mockCaptureDevicesEnabled = settings.getMockCaptureDevicesEnabled();
         settings = null;
         webView = null;
@@ -233,6 +235,23 @@ public class WebSettings {
             settings.setAudiblePlaybackRequiresPageVisibility(require);
         else
             audiblePlaybackRequiresPageVisibility = require;
+    }
+
+    public boolean getFingerprintingProtectionEnabled() {
+        return settings != null ? settings.getFingerprintingProtectionEnabled() : fingerprintingProtectionEnabled;
+    }
+    /**
+     * Makes it harder for sites to tell the device again without cookies. What a page reads back from a canvas or from
+     * audio gets a little noise, another one for each site and each page; the screen seems as large as the view; and
+     * requests and {@code navigator.globalPrivacyControl} ask the site not to sell or share
+     * what it learns. The user agent stays as it is. A page takes the setting on as it loads, so set it before. The
+     * default is false.
+     */
+    public void setFingerprintingProtectionEnabled(boolean flag) {
+        if (settings != null)
+            settings.setFingerprintingProtectionEnabled(flag);
+        else
+            fingerprintingProtectionEnabled = flag;
     }
 
     public boolean getWebRTCEnabled() { return settings != null ? settings.getWebRTCEnabled() : webRTCEnabled; }

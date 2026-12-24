@@ -70,6 +70,12 @@ public final class WebKitSettings {
     public boolean getWebRTCEnabled() { return nativeGetWebRTCEnabled(mNativePtr); }
     public void setWebRTCEnabled(boolean flag) { nativeSetWebRTCEnabled(mNativePtr, flag); }
 
+    /** Whether WebKit hides from pages, as they load, what they could tell the device by. */
+    public boolean getFingerprintingProtectionEnabled() { return nativeGetFingerprintingProtectionEnabled(mNativePtr); }
+    public void setFingerprintingProtectionEnabled(boolean flag) {
+        nativeSetFingerprintingProtectionEnabled(mNativePtr, flag);
+    }
+
     /** Whether pages get made up cameras and microphones in place of those of the device, for tests. */
     public boolean getMockCaptureDevicesEnabled() { return nativeGetMockCaptureDevicesEnabled(mNativePtr); }
     public void setMockCaptureDevicesEnabled(boolean flag) { nativeSetMockCaptureDevicesEnabled(mNativePtr, flag); }
@@ -110,6 +116,8 @@ public final class WebKitSettings {
     private native void nativeSetWebRTCEnabled(long nativePtr, boolean flag);
     private native boolean nativeGetMockCaptureDevicesEnabled(long nativePtr);
     private native void nativeSetMockCaptureDevicesEnabled(long nativePtr, boolean flag);
+    private native boolean nativeGetFingerprintingProtectionEnabled(long nativePtr);
+    private native void nativeSetFingerprintingProtectionEnabled(long nativePtr, boolean flag);
     private native boolean nativeGetZoomTextOnly(long nativePtr);
     private native void nativeSetZoomTextOnly(long nativePtr, boolean zoomTextOnly);
 }

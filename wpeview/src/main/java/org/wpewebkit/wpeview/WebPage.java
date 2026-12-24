@@ -1477,9 +1477,10 @@ public final class WebPage {
         }
 
         @Override
-        public void onPermissionRequest(long requestId, int resources, @NonNull String origin) {
+        public void onPermissionRequest(long requestId, int resources, @NonNull String origin,
+                                        @Nullable String requestingSite) {
             PermissionRequest request =
-                new PermissionRequest(requestId, resources, Uri.parse(origin), awaitsChromeClient);
+                new PermissionRequest(requestId, resources, Uri.parse(origin), requestingSite, awaitsChromeClient);
             permissionRequests.add(request);
             if (!awaitsChromeClient)
                 askPermission(request);
@@ -1643,6 +1644,8 @@ public final class WebPage {
             names.add(WPEPermissionRequest.RESOURCE_CAMERA);
         if ((resources & WebKitWebView.PERMISSION_MICROPHONE) != 0)
             names.add(WPEPermissionRequest.RESOURCE_MICROPHONE);
+        if ((resources & WebKitWebView.PERMISSION_WEBSITE_DATA) != 0)
+            names.add(WPEPermissionRequest.RESOURCE_WEBSITE_DATA);
         return names.toArray(new String[0]);
     }
 
@@ -1654,15 +1657,18 @@ public final class WebPage {
         final long requestId;
         private final int resources;
         private final Uri origin;
+        private final @Nullable String requestingSite;
         // Whether the request waits for the next chrome client that the app sets, which has not been asked yet.
         boolean waitsForClient;
         // Whether the request was answered, ended without an answer, or handed on to the next client as a new object.
         boolean ended;
 
-        PermissionRequest(long requestId, int resources, @NonNull Uri origin, boolean waitsForClient) {
+        PermissionRequest(long requestId, int resources, @NonNull Uri origin, @Nullable String requestingSite,
+                          boolean waitsForClient) {
             this.requestId = requestId;
             this.resources = resources;
             this.origin = origin;
+            this.requestingSite = requestingSite;
             this.waitsForClient = waitsForClient;
         }
 
@@ -1670,7 +1676,7 @@ public final class WebPage {
         @NonNull
         PermissionRequest waitForNextClient() {
             ended = true;
-            return new PermissionRequest(requestId, resources, origin, true);
+            return new PermissionRequest(requestId, resources, origin, requestingSite, true);
         }
 
         void end() {
@@ -1681,6 +1687,11 @@ public final class WebPage {
         @Override
         public @NonNull Uri getOrigin() {
             return origin;
+        }
+
+        @Override
+        public @Nullable String getRequestingSite() {
+            return requestingSite;
         }
 
         @Override

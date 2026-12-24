@@ -398,7 +398,7 @@ public:
         , m_onCaptureStateChanged(getMethod<void(jint, jint)>("onCaptureStateChanged"))
         , m_onIsWebProcessResponsiveChanged(getMethod<void(jboolean)>("onIsWebProcessResponsiveChanged"))
         , m_onFindResult(getMethod<void(jint)>("onFindResult"))
-        , m_onPermissionRequest(getMethod<void(jlong, jint, jstring)>("onPermissionRequest"))
+        , m_onPermissionRequest(getMethod<void(jlong, jint, jstring, jstring)>("onPermissionRequest"))
         , m_onPermissionRequestCancelled(getMethod<void(jlong)>("onPermissionRequestCancelled"))
         , m_onQueryPermissionState(getMethod<jboolean(jlong, jint, jstring)>("onQueryPermissionState"))
         , m_onShowNotification(getMethod<void(jlong, jstring, jstring, jstring, jstring)>("onShowNotification"))
@@ -501,7 +501,7 @@ public:
     const JNI::Method<void(jint, jint)> m_onCaptureStateChanged;
     const JNI::Method<void(jboolean)> m_onIsWebProcessResponsiveChanged;
     const JNI::Method<void(jint)> m_onFindResult;
-    const JNI::Method<void(jlong, jint, jstring)> m_onPermissionRequest;
+    const JNI::Method<void(jlong, jint, jstring, jstring)> m_onPermissionRequest;
     const JNI::Method<void(jlong)> m_onPermissionRequestCancelled;
     const JNI::Method<jboolean(jlong, jint, jstring)> m_onQueryPermissionState;
     const JNI::Method<void(jlong, jstring, jstring, jstring, jstring)> m_onShowNotification;
@@ -665,6 +665,7 @@ static constexpr jint permissionLocation = 1;
 static constexpr jint permissionNotifications = 1 << 1;
 static constexpr jint permissionCamera = 1 << 2;
 static constexpr jint permissionMicrophone = 1 << 3;
+static constexpr jint permissionWebsiteData = 1 << 4;
 
 // What a permission request asks for, or 0 for the kinds that WPEView does not pass to the app yet.
 static jint permissionResources(WebKitPermissionRequest* request)
@@ -673,6 +674,8 @@ static jint permissionResources(WebKitPermissionRequest* request)
         return permissionLocation;
     if (WEBKIT_IS_NOTIFICATION_PERMISSION_REQUEST(request))
         return permissionNotifications;
+    if (WEBKIT_IS_WEBSITE_DATA_ACCESS_PERMISSION_REQUEST(request))
+        return permissionWebsiteData;
     if (WEBKIT_IS_USER_MEDIA_PERMISSION_REQUEST(request)) {
         auto* userMediaRequest = WEBKIT_USER_MEDIA_PERMISSION_REQUEST(request);
         // Android has no screen capture for WebKit yet.
@@ -1958,8 +1961,13 @@ gboolean JNIWebKitWebViewCache::onPermissionRequest(
     jlong requestId = ++bridge->m_lastPermissionRequestId;
     bridge->m_permissionRequests.emplace(requestId, WEBKIT_PERMISSION_REQUEST(g_object_ref(request)));
     auto jOrigin = JNI::String(bridge->m_documentOrigin.c_str());
-    if (!getJNIWebKitWebViewCache().m_onPermissionRequest.invoke(
-            bridge->m_javaRef.get(), requestId, resources, static_cast<jstring>(jOrigin))) {
+    // Null for the other kinds, which are for the page itself.
+    auto jSite = JNI::String(resources == permissionWebsiteData
+            ? webkit_website_data_access_permission_request_get_requesting_domain(
+                  WEBKIT_WEBSITE_DATA_ACCESS_PERMISSION_REQUEST(request))
+            : nullptr);
+    if (!getJNIWebKitWebViewCache().m_onPermissionRequest.invoke(bridge->m_javaRef.get(), requestId, resources,
+            static_cast<jstring>(jOrigin), static_cast<jstring>(jSite))) {
         Logging::logError("cannot deliver WebKitWebView onPermissionRequest callback");
         bridge = webViewBridge(webView);
         if (bridge)

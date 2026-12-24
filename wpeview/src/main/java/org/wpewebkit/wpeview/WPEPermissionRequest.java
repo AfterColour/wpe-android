@@ -21,6 +21,7 @@ package org.wpewebkit.wpeview;
 import android.net.Uri;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 /**
  * A page's request for something that needs the user's consent, such as the location of the device, given to
@@ -79,11 +80,24 @@ public abstract class WPEPermissionRequest {
     /** The microphone, as {@link #RESOURCE_CAMERA}, with Android's {@code RECORD_AUDIO} permission. */
     public static final String RESOURCE_MICROPHONE = "org.wpewebkit.resource.MICROPHONE";
 
+    /**
+     * The cookies and other data of another site, {@link #getRequestingSite}, which the page has in a frame that calls
+     * {@code document.requestStorageAccess()} after a tap, as sites do that sign users in for others. Only asked while
+     * {@link WebContext#setTrackingPreventionEnabled} keeps such data from frames. WebKit keeps a grant in its notes of
+     * the two sites, so it asks the app no more while it lasts.
+     */
+    public static final String RESOURCE_WEBSITE_DATA = "org.wpewebkit.resource.WEBSITE_DATA";
+
     // Only WPEView makes requests.
     WPEPermissionRequest() {}
 
     /** The origin of the page that asks, its scheme, host and port, such as {@code https://example.com}. */
     public abstract @NonNull Uri getOrigin();
+
+    /**
+     * The site that wants its data in the page, as {@code example.com}, for {@link #RESOURCE_WEBSITE_DATA}, or null.
+     */
+    public @Nullable String getRequestingSite() { return null; }
 
     /** What the page asks for, as {@code RESOURCE_*} constants, all of which the request grants or denies together. */
     public abstract @NonNull String[] getResources();

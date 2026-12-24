@@ -66,6 +66,7 @@ public final class WebKitWebView {
     public static final int PERMISSION_NOTIFICATIONS = 1 << 1;
     public static final int PERMISSION_CAMERA = 1 << 2;
     public static final int PERMISSION_MICROPHONE = 1 << 3;
+    public static final int PERMISSION_WEBSITE_DATA = 1 << 4;
 
     // Mirrors WebKitMediaCaptureState.
     public static final int CAPTURE_STATE_NONE = 0;
@@ -564,9 +565,12 @@ public final class WebKitWebView {
         void onFindResult(int matchCount);
         /**
          * The page asks for permission to use {@code resources}, a set of {@code PERMISSION_*} flags, for the origin of
-         * its main document. It waits until it is answered once with {@link #permissionRequestAnswer}.
+         * its main document. It waits until it is answered once with {@link #permissionRequestAnswer}. The
+         * {@code requestingSite} is the one that wants its data for {@code PERMISSION_WEBSITE_DATA}, and null
+         * otherwise.
          */
-        void onPermissionRequest(long requestId, int resources, @NonNull String origin);
+        void onPermissionRequest(long requestId, int resources, @NonNull String origin,
+                                 @Nullable String requestingSite);
         /**
          * A request that was not answered ended with the document that asked, or with its web process, and was denied.
          * Answers to it do nothing.
@@ -877,10 +881,12 @@ public final class WebKitWebView {
     }
 
     @Keep
-    private void onPermissionRequest(long requestId, int resources, String origin) {
+    private void onPermissionRequest(long requestId, int resources, @NonNull String origin,
+                                     @Nullable String requestingSite) {
         Listener currentListener = listener;
         if (currentListener != null)
-            MainLooperDispatcher.post(() -> currentListener.onPermissionRequest(requestId, resources, origin));
+            MainLooperDispatcher.post(
+                () -> currentListener.onPermissionRequest(requestId, resources, origin, requestingSite));
         else
             permissionRequestAnswer(requestId, false);
     }
