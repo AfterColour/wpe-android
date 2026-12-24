@@ -29,6 +29,7 @@
 #include <memory>
 #include <optional>
 #include <sys/epoll.h>
+#include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
@@ -49,8 +50,8 @@ constexpr std::array SYSTEM_FILES = {"/proc/cpuinfo", "/proc/meminfo", "/proc/st
     "/proc/vmstat", "/proc/zoneinfo", "/proc/filesystems", "/proc/sys/vm/overcommit_memory",
     "/proc/sys/vm/max_map_count", "/proc/sys/kernel/random/boot_id"};
 
-constexpr std::array DEVICES
-    = {"/dev/null", "/dev/zero", "/dev/random", "/dev/urandom", "/dev/kgsl-3d0", "/dev/mali0", "/dev/pvr_sync"};
+// The process opens those of the graphics driver itself, before it enters the sandbox.
+constexpr std::array DEVICES = {"/dev/null", "/dev/zero", "/dev/random", "/dev/urandom", "/dev/pvr_sync"};
 constexpr std::array DEVICE_PREFIXES = {"/dev/ashmem", "/dev/dri/", "/dev/dma_heap/", "/dev/goldfish_"};
 
 // The files of /proc about the process itself. Among those left out is the one to its memory.
@@ -375,6 +376,8 @@ bool Client::serve()
 void run(int epoll)
 {
     pthread_setname_np(pthread_self(), "FileBroker");
+    // Web processes stand still while they wait for an answer.
+    setpriority(PRIO_PROCESS, 0, -8);
     while (true) {
         epoll_event event;
         if (TEMP_FAILURE_RETRY(epoll_wait(epoll, &event, 1, -1)) != 1)

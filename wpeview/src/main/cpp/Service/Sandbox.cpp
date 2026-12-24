@@ -25,6 +25,7 @@
 #include <GLES2/gl2.h>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cerrno>
 #include <csignal>
 #include <cstddef>
@@ -112,6 +113,18 @@ constexpr std::array MISSING_CALLS
 constexpr std::array SIGNAL_CALLS = {__NR_kill, __NR_tgkill, __NR_rt_sigqueueinfo, __NR_rt_tgsigqueueinfo};
 
 constexpr int MAX_FD = 1 << 20;
+
+// Devices that belong to the process that opened them: their drivers refuse others, or mix up the memory of the two. So
+// the process opens them before it enters the sandbox, as often as the libraries for graphics may do, and hands those
+// files out later. The first one leads to the allocator of graphics memory on many phones.
+constexpr std::array OWN_DEVICES = {"/dev/hwbinder", "/dev/kgsl-3d0", "/dev/mali0", "/dev/dri/renderD128"};
+constexpr int OWN_DEVICE_FILES = 4;
+
+struct OwnDevice {
+    std::array<int, OWN_DEVICE_FILES> files;
+    std::atomic<int> used;
+};
+std::array<OwnDevice, OWN_DEVICES.size()> s_ownDevices;
 
 int s_brokerSocket = -1;
 struct sigaction s_previousAction;
@@ -280,9 +293,34 @@ int askBroker(Operation operation, int folder, const char* path, int flags, mode
     return result;
 }
 
+OwnDevice* ownDevice(const char* path)
+{
+    for (size_t i = 0; path && i < OWN_DEVICES.size(); i++) {
+        if (s_ownDevices[i].files[OWN_DEVICE_FILES - 1] >= 0 && !strcmp(path, OWN_DEVICES[i]))
+            return &s_ownDevices[i];
+    }
+    return nullptr;
+}
+
 int openFile(int folder, const char* path, int flags, mode_t mode)
 {
     int file = -1;
+    if (auto* device = ownDevice(path)) {
+        // The last one stays, for copies.
+        if (!(flags & O_PATH)) {
+            int index = device->used.load();
+            while (index < OWN_DEVICE_FILES - 1 && !device->used.compare_exchange_weak(index, index + 1)) {}
+            if (index < OWN_DEVICE_FILES - 1)
+                file = device->files[index];
+        }
+        if (file < 0)
+            file = fcntl(device->files[OWN_DEVICE_FILES - 1], F_DUPFD_CLOEXEC, 0);
+        if (file < 0)
+            return -errno;
+        fcntl(file, F_SETFL, flags & O_NONBLOCK);
+        fcntl(file, F_SETFD, flags & O_CLOEXEC ? FD_CLOEXEC : 0);
+        return file;
+    }
     int error = askBroker(Operation::Open, folder, path, flags, mode, &file, nullptr);
     if (error)
         return error;
@@ -315,6 +353,8 @@ int64_t statFile(int folder, const char* path, void* buffer, int flags)
 
 int64_t accessFile(int folder, const char* path, int mode)
 {
+    if (ownDevice(path))
+        return mode & X_OK ? -EACCES : 0;
     int file = -1;
     return askBroker(Operation::Access, folder, path, mode, 0, &file, nullptr);
 }
@@ -429,8 +469,16 @@ void onRefusedCall(int signal, siginfo_t* info, void* data)
 
 // NOLINTEND(cppcoreguidelines-pro-type-union-access)
 
-// The driver of the GPU ties what it opens to the process that opens it, so the broker cannot do that.
-void openGpu()
+void openOwnDevices()
+{
+    for (size_t i = 0; i < OWN_DEVICES.size(); i++) {
+        for (int& file : s_ownDevices[i].files)
+            file = open(OWN_DEVICES[i], O_RDWR | O_CLOEXEC);
+    }
+}
+
+// Starts the driver of the GPU, which may need more than it gets in the sandbox.
+void startGpu()
 {
     auto* display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if (!eglInitialize(display, nullptr, nullptr))
@@ -458,7 +506,11 @@ void openGpu()
 
 void Sandbox::enter(int brokerSocket)
 {
-    openGpu();
+    startGpu();
+    openOwnDevices();
+    // Without this, the kernel hides the files of the process in /proc even from the app's own process, which opens
+    // them for this one. Android itself reads them now and then, and ends the process if it cannot.
+    prctl(PR_SET_DUMPABLE, 1, 0, 0, 0);
     s_brokerSocket = brokerSocket;
 
     struct sigaction action = {};
