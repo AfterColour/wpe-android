@@ -44,6 +44,21 @@ import java.util.Properties;
 public class WebProcessService extends WPEService {
     private static final String LOGTAG = "WPEWebProcess";
 
+    private static @NonNull File getGStreamerRegistry(@NonNull Context context) {
+        return new File(context.getCacheDir(), "registry.bin");
+    }
+
+    /**
+     * Copies the assets that web processes need, if the copies are not there yet. The first web process after an
+     * install or update of the app does this too, but then the page waits for it. An app can do it earlier, for example
+     * when it gets ACTION_MY_PACKAGE_REPLACED. It takes a while, so don't call it on the main thread.
+     */
+    public static void installAssets(@NonNull Context context) {
+        // GST_REGISTRY_UPDATE=no below makes GStreamer trust its registry of plugins, so it goes with the plugins.
+        ServiceUtils.installAssets(context, context.getAssets(), "gstreamer-1.0", true, getGStreamerRegistry(context));
+        ServiceUtils.installAssets(context, context.getAssets(), "fontconfig", false);
+    }
+
     @Override
     protected void setupServiceEnvironment() {
         // To debug the sub-process with Android Studio (Java and native code), you must:
@@ -55,10 +70,7 @@ public class WebProcessService extends WPEService {
         // android.os.Debug.waitForDebugger();
 
         Context context = getApplicationContext();
-        // GST_REGISTRY_UPDATE=no below makes GStreamer trust its registry of plugins, so it goes with the plugins.
-        File gstreamerRegistry = new File(context.getCacheDir(), "registry.bin");
-        ServiceUtils.installAssets(context, getAssets(), "gstreamer-1.0", true, gstreamerRegistry);
-        ServiceUtils.installAssets(context, getAssets(), "fontconfig", false);
+        installAssets(context);
 
         List<String> envStrings = new ArrayList<>();
         envStrings.add("FONTCONFIG_PATH");
@@ -70,10 +82,12 @@ public class WebProcessService extends WPEService {
         envStrings.add("GST_PLUGIN_SYSTEM_PATH");
         envStrings.add(gstreamerPluginPath);
         // GStreamer ranks Android's audio decoders (amcaudiodec) above its own, but amcaudiodec outputs nothing
-        // for Opus (https://gitlab.freedesktop.org/gstreamer/gstreamer/-/issues/1208) and aborts on Vorbis.
+        // for Opus (https://gitlab.freedesktop.org/gstreamer/gstreamer/-/issues/1208), aborts on Vorbis, and
+        // aborts whenever Android's decoder fails, as it does for FLAC with six channels or a broken file.
         // Audio is cheap to decode in software.
         envStrings.add("GST_PLUGIN_FEATURE_RANK");
-        envStrings.add("opusdec:MAX,vorbisdec:MAX");
+        envStrings.add("opusdec:MAX,vorbisdec:MAX,flacdec:MAX,mpg123audiodec:MAX,avdec_aac:MAX,avdec_aac_latm:MAX,"
+                       + "amrnbdec:MAX,amrwbdec:MAX");
 
         envStrings.add("GIO_EXTRA_MODULES");
         envStrings.add(new File(context.getFilesDir(), "gio").getAbsolutePath());
@@ -91,7 +105,7 @@ public class WebProcessService extends WPEService {
         envStrings.add(cachePath);
 
         envStrings.add("GST_REGISTRY");
-        envStrings.add(gstreamerRegistry.getAbsolutePath());
+        envStrings.add(getGStreamerRegistry(context).getAbsolutePath());
         envStrings.add("GST_REGISTRY_UPDATE");
         envStrings.add("no");
         envStrings.add("GST_REGISTRY_REUSE_PLUGIN_SCANNER");

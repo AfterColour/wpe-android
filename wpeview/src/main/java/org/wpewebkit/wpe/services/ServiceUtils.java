@@ -49,6 +49,8 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 public final class ServiceUtils {
@@ -57,7 +59,10 @@ public final class ServiceUtils {
     // Version markers of the copies made before installAssets(), such as "web_process_2.55.0_gst_GStreamer 1.28.8".
     private static final Pattern OLD_MARKER_NAME = Pattern.compile("(ui|web|network|webdriver)_process_.*_gst_.*");
 
-    private static @Nullable String installId = null;
+    // Threads of this process that install the same folder wait here, because a file lock only works between processes.
+    private static final Map<String, Object> installLocks = new ConcurrentHashMap<>();
+
+    private static volatile @Nullable String installId = null;
 
     /**
      * Copies a folder of assets from the APK to the files folder, once per install or update of the app, because the
@@ -71,9 +76,17 @@ public final class ServiceUtils {
      * lets one process copy while the others wait, and the copy only takes the folder's name, with its version marker
      * inside, once it is complete and on disk.
      */
-    public static synchronized boolean installAssets(@NonNull Context context, @NonNull AssetManager assetManager,
-                                                     @NonNull String path, boolean copyForCurrentABI,
-                                                     @NonNull File... derivedFiles) {
+    public static boolean installAssets(@NonNull Context context, @NonNull AssetManager assetManager,
+                                        @NonNull String path, boolean copyForCurrentABI,
+                                        @NonNull File... derivedFiles) {
+        synchronized (installLocks.computeIfAbsent(path, key -> new Object())) {
+            return installAssetsLocked(context, assetManager, path, copyForCurrentABI, derivedFiles);
+        }
+    }
+
+    private static boolean installAssetsLocked(@NonNull Context context, @NonNull AssetManager assetManager,
+                                               @NonNull String path, boolean copyForCurrentABI,
+                                               @NonNull File... derivedFiles) {
         File filesDir = context.getFilesDir();
         File destDir = new File(filesDir, path);
         File marker = new File(destDir, ".installed_" + getInstallId(context));
@@ -97,6 +110,8 @@ public final class ServiceUtils {
                 return false;
             try {
                 recCopyFileOrDir(assetManager, srcAsset, tempDir);
+                // Otherwise a power cut right after the copy could leave the folder with its marker but empty files.
+                syncRecursively(tempDir);
                 new File(tempDir, marker.getName()).createNewFile();
                 Files.move(tempDir.toPath(), destDir.toPath(), StandardCopyOption.ATOMIC_MOVE);
             } catch (IOException e) {
@@ -205,8 +220,23 @@ public final class ServiceUtils {
             int read;
             while ((read = in.read(buffer)) != -1)
                 out.write(buffer, 0, read);
-            // Otherwise a power cut right after the copy could leave the folder with its marker but empty files.
-            out.getFD().sync();
+        }
+    }
+
+    // Writes a folder with its files to the disk. This is much faster than to do it after each file that is copied,
+    // because the file system writes everything that waits at the first one.
+    private static void syncRecursively(@NonNull File folder) throws IOException {
+        File[] files = folder.listFiles();
+        if (files == null)
+            return;
+        for (File file : files) {
+            if (file.isDirectory())
+                syncRecursively(file);
+            else {
+                try (RandomAccessFile opened = new RandomAccessFile(file, "rw")) {
+                    opened.getFD().sync();
+                }
+            }
         }
     }
 
