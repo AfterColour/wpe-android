@@ -40,5 +40,6 @@ void wpe_view_android_hide_layer(WPEView* view, WPEToplevelAndroid* toplevel, AS
 void wpe_view_android_set_awaits_first_page(WPEView* view, gboolean awaitsFirstPage);
 
 AHardwareBuffer* wpe_view_android_get_shown_buffer(WPEView* view);
+guint64 wpe_view_android_get_shown_buffer_count(WPEView* view);
 
 G_END_DECLS

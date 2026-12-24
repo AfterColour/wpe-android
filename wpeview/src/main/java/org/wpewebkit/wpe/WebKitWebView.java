@@ -417,6 +417,11 @@ public final class WebKitWebView {
     }
 
     @UiThread
+    public long getShownFrameCount() {
+        return mNativePtr == 0 ? 0 : nativeGetShownFrameCount(mNativePtr);
+    }
+
+    @UiThread
     public @Nullable HardwareBuffer getShownFrame() {
         return mNativePtr == 0 ? null : nativeGetShownFrame(mNativePtr);
     }
@@ -1073,6 +1078,7 @@ public final class WebKitWebView {
     private native void nativeGoForward(long nativePtr);
     private native long nativeGetWPEView(long nativePtr);
     private native long nativeGetShownFrameId(long nativePtr);
+    private native long nativeGetShownFrameCount(long nativePtr);
     private native @Nullable HardwareBuffer nativeGetShownFrame(long nativePtr);
     private native long nativeGetWebKitWebViewPtr(long nativePtr);
     private native void nativeSetZoomLevel(long nativePtr, double zoomLevel);

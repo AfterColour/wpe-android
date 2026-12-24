@@ -943,6 +943,11 @@ public final class WebPage {
         return webKitWebView.getShownFrameId();
     }
 
+    long getShownFrameCount() {
+        checkThread();
+        return webKitWebView.getShownFrameCount();
+    }
+
     @Nullable
     HardwareBuffer getShownFrame() {
         checkThread();

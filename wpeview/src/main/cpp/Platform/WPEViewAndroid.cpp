@@ -43,6 +43,7 @@ struct _WPEViewAndroid {
     WPEBuffer* frontBuffer;
     // The front buffer once it is on the screen. Before that, the buffer that still is.
     WPEBuffer* shownBuffer;
+    guint64 shownBufferCount;
     // The toplevel whose root the layer is under: the one the view is in, or the one it left while its layer still
     // shows there. Null while the layer is out of the window.
     WPEToplevelAndroid* layerToplevel;
@@ -117,6 +118,7 @@ static void wpeViewAndroidOnTransactionCommitted(void* context, ASurfaceTransact
             g_autoptr(GObject) view = static_cast<GObject*>(g_weak_ref_get(&data->view));
             if (view) {
                 g_set_object(&WPE_VIEW_ANDROID(view)->shownBuffer, data->buffer);
+                WPE_VIEW_ANDROID(view)->shownBufferCount++;
                 wpe_view_buffer_rendered(WPE_VIEW(view), data->buffer);
             }
             return G_SOURCE_REMOVE;
@@ -479,4 +481,12 @@ AHardwareBuffer* wpe_view_android_get_shown_buffer(WPEView* view)
     return viewAndroid->shownBuffer
         ? wpe_buffer_android_get_hardware_buffer(WPE_BUFFER_ANDROID(viewAndroid->shownBuffer))
         : nullptr;
+}
+
+// How many buffers the view has shown. The same buffer can come back with a new frame, so only this tells one frame
+// from another.
+guint64 wpe_view_android_get_shown_buffer_count(WPEView* view)
+{
+    g_return_val_if_fail(WPE_IS_VIEW_ANDROID(view), 0);
+    return WPE_VIEW_ANDROID(view)->shownBufferCount;
 }

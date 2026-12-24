@@ -1219,10 +1219,17 @@ public class WebView extends FrameLayout {
     /**
      * The buffer that {@link #getShownFrame} returns now, as a number that stays the same for as long as the page shows
      * it, or 0. The page shows a few buffers in turn, so a number that was there before comes again with a new frame.
+     * See {@link #getShownFrameCount} to tell frames apart.
      */
     public long getShownFrameId() {
         WebPage target = pageFor("getShownFrameId");
         return target != null ? target.getShownFrameId() : 0;
+    }
+
+    /** How many frames the page has shown. It changes with each new frame, and starts anew with another page. */
+    public long getShownFrameCount() {
+        WebPage target = pageFor("getShownFrameCount");
+        return target != null ? target.getShownFrameCount() : 0;
     }
 
     /**

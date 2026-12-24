@@ -425,6 +425,7 @@ public:
             JNI::NativeMethod<jlong(jlong)>("nativeGetWebKitWebViewPtr", nativeGetWebKitWebViewPtr),
             JNI::NativeMethod<jlong(jlong)>("nativeGetWPEView", nativeGetWPEView),
             JNI::NativeMethod<jlong(jlong)>("nativeGetShownFrameId", nativeGetShownFrameId),
+            JNI::NativeMethod<jlong(jlong)>("nativeGetShownFrameCount", nativeGetShownFrameCount),
             JNI::NativeMethod<JNIHardwareBuffer(jlong)>("nativeGetShownFrame", nativeGetShownFrame),
             JNI::NativeMethod<void(jlong, jdouble)>("nativeSetZoomLevel", nativeSetZoomLevel),
             JNI::NativeMethod<void(jlong, jfloat, jfloat, jfloat, jfloat)>(
@@ -602,6 +603,7 @@ private:
     static jlong nativeGetWebKitWebViewPtr(JNIEnv*, jobject, jlong nativePtr);
     static jlong nativeGetWPEView(JNIEnv*, jobject, jlong nativePtr);
     static jlong nativeGetShownFrameId(JNIEnv*, jobject, jlong nativePtr);
+    static jlong nativeGetShownFrameCount(JNIEnv*, jobject, jlong nativePtr);
     static JNIHardwareBuffer nativeGetShownFrame(JNIEnv* env, jobject, jlong nativePtr);
     static void nativeSetZoomLevel(JNIEnv*, jobject, jlong nativePtr, jdouble zoomLevel);
     static void nativeSetBackgroundColor(
@@ -2360,6 +2362,12 @@ jlong JNIWebKitWebViewCache::nativeGetWPEView(JNIEnv*, jobject, jlong nativePtr)
 jlong JNIWebKitWebViewCache::nativeGetShownFrameId(JNIEnv*, jobject, jlong nativePtr)
 {
     return reinterpret_cast<jlong>(wpe_view_android_get_shown_buffer(
+        webkit_web_view_get_wpe_view(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView)));
+}
+
+jlong JNIWebKitWebViewCache::nativeGetShownFrameCount(JNIEnv*, jobject, jlong nativePtr)
+{
+    return static_cast<jlong>(wpe_view_android_get_shown_buffer_count(
         webkit_web_view_get_wpe_view(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView)));
 }
 
