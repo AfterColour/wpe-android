@@ -135,6 +135,8 @@ public class WebView extends FrameLayout {
     // The color that the app gave the view, in XML or with setBackgroundColor() while it showed no page, or null for
     // the default. The page that the view makes takes it, and the window shows it while the view shows no page.
     private @Nullable Integer backgroundColor;
+    // The color where the page has not drawn yet, or null for the background color of the page.
+    private @Nullable Integer pendingAreaColor;
     // The background that the view shows the color behind its page with, which it keeps unless the app gives it
     // another drawable.
     private @Nullable Drawable pageColorBackground;
@@ -615,6 +617,22 @@ public class WebView extends FrameLayout {
     // page when its color changes.
     void onPageBackgroundColorChanged() { applyBackgroundColor(); }
 
+    /**
+     * Sets the color that the view shows where the page has not drawn yet, as after the view got larger. A page needs
+     * a moment for a new size, and its own color there is less of a flash than its default background. It is no part of
+     * the page, which hears nothing of it, and it stays when the view shows another page.
+     *
+     * @param color an opaque color, or null for the background color of the page, which is the default
+     */
+    public void setPendingAreaColor(@Nullable @ColorInt Integer color) {
+        if (Objects.equals(pendingAreaColor, color))
+            return;
+        if (color != null)
+            checkOpaque(color);
+        pendingAreaColor = color;
+        applyBackgroundColor();
+    }
+
     // Until the first frame of a page, and where it does not draw, the toplevel and the view show the background color
     // of the page that the view shows, or with no page the color that the app gave the view, or the default of the
     // app's mode. The view keeps another background that the app gave it.
@@ -626,7 +644,7 @@ public class WebView extends FrameLayout {
             color = backgroundColor != null ? backgroundColor
                                             : WebPage.defaultBackgroundColor(WPERuntime.getInstance().getDisplay());
         if (wpeToplevel != null)
-            wpeToplevel.setBackgroundColor(color);
+            wpeToplevel.setBackgroundColor(pendingAreaColor != null ? pendingAreaColor : color);
         if (getBackground() == null || getBackground() == pageColorBackground) {
             super.setBackgroundColor(color);
             pageColorBackground = getBackground();
