@@ -23,6 +23,7 @@
 #include "WPERuntime.h"
 
 #include "Environment.h"
+#include "FileBroker.h"
 #include "Logging.h"
 #include "MessagePump.h"
 
@@ -95,6 +96,18 @@ JNIWPERuntimeCache::JNIWPERuntimeCache()
                                   Logging::pipeStdoutToLogcat();
                                   Environment::configureEnvironment(envStringsArray);
                               }),
+        JNI::StaticNativeMethod<jint(jstringArray, jstring)>(
+            "addFileBrokerProcess",
+            +[](JNIEnv* /*env*/, jclass /*klass*/, jstringArray readablePaths, jstring writableFolder) -> jint {
+                std::vector<std::string> paths;
+                auto content = JNI::ObjectArray<jstring>(readablePaths).getReadOnlyContent();
+                for (size_t i = 0; i < content.getSize(); i++) {
+                    auto path = JNI::String(content[i]);
+                    paths.emplace_back(path.getContent().get());
+                }
+                auto folder = JNI::String(writableFolder);
+                return FileBroker::addProcess(paths, folder.getContent().get());
+            }),
         JNI::NativeMethod<void()>(
             "nativeInit",
             +[](JNIEnv* env, jobject obj) {

@@ -121,6 +121,7 @@ add_library(
     Platform/WPEToplevelAndroid.cpp
     Platform/WPEViewAndroid.cpp
     Runtime/EntryPoint.cpp
+    Runtime/FileBroker.cpp
     Runtime/MessagePump.cpp
     Runtime/WPERuntime.cpp
     capi/JNIMappings.cpp
@@ -154,10 +155,13 @@ target_link_libraries(
     WPEAndroidCommon)
 
 # libWPEAndroidService
-add_library(WPEAndroidService SHARED Service/EntryPoint.cpp Service/DisplayRotation.cpp Service/LocalNetwork.cpp)
+add_library(WPEAndroidService SHARED Service/EntryPoint.cpp Service/DisplayRotation.cpp Service/LocalNetwork.cpp
+                                     Service/Sandbox.cpp)
 target_configure_quality(WPEAndroidService)
 target_link_libraries(
     WPEAndroidService
+    EGL
+    GLESv2
     gio-2.0
     glib-2.0
     gmodule-2.0

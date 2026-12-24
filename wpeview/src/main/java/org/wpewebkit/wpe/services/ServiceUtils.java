@@ -47,6 +47,8 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Pattern;
 
 public final class ServiceUtils {
@@ -145,6 +147,24 @@ public final class ServiceUtils {
         }
         installId = id;
         return id;
+    }
+
+    /** The only folder that a web process may write to, for its temporary files. Each service has its own. */
+    public static @NonNull File getWebProcessFolder(@NonNull Context context, int processSlot) {
+        return new File(context.getCacheDir(), "web-process/" + processSlot);
+    }
+
+    /** The files of the app that a web process may read: its code, and what installAssets() made of it. */
+    public static @NonNull String[] getWebProcessReadablePaths(@NonNull Context context) {
+        ApplicationInfo appInfo = context.getApplicationInfo();
+        List<String> paths = new ArrayList<>();
+        paths.add(new File(appInfo.sourceDir).getParent());
+        paths.add(appInfo.nativeLibraryDir);
+        for (String folder : new String[] {"gstreamer-1.0", "fontconfig", "gio", "mime", "injected-bundles"})
+            paths.add(new File(context.getFilesDir(), folder).getAbsolutePath());
+        paths.add(new File(context.getCacheDir(), "fontconfig").getAbsolutePath());
+        paths.add(new File(context.getCacheDir(), "registry.bin").getAbsolutePath());
+        return paths.toArray(new String[0]);
     }
 
     private static @Nullable String findAssets(@NonNull AssetManager assetManager, @NonNull String path,

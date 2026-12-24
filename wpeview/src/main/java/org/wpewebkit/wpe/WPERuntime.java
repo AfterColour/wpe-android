@@ -39,6 +39,7 @@ import org.wpewebkit.wpe.services.WPEServiceConnection;
 import org.wpewebkit.wpe.services.WPEServiceConnectionListener;
 
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -48,6 +49,7 @@ public final class WPERuntime {
 
     private static native void setupNativeEnvironment(@NonNull String[] envStringsArray);
     private static native void setApplicationContext(Context context);
+    private static native int addFileBrokerProcess(@NonNull String[] readablePaths, @NonNull String writableFolder);
     private native void nativeInit();
     private native void nativeShut();
 
@@ -195,7 +197,9 @@ public final class WPERuntime {
             Intent intent = new Intent(applicationContext, serviceClass);
 
             WPEServiceConnection serviceConnection =
-                new WPEServiceConnection(pid, processType, parcelFd, serviceConnectionDelegate);
+                new WPEServiceConnection(pid, processType, parcelFd,
+                                         processType == WPEProcessType.WebProcess ? openFileBroker(processSlot) : null,
+                                         serviceConnectionDelegate);
             if (!applicationContext.bindService(intent, serviceConnection,
                                                 AuxiliaryProcessesContainer.getBindingFlags(processType))) {
                 // The service never connects, so it is not registered, as it would keep its slot, and no service takes
@@ -209,6 +213,22 @@ public final class WPERuntime {
         } catch (Exception e) {
             Log.e(LOGTAG, "Cannot launch auxiliary process", e);
         }
+    }
+
+    // The socket over which a web process, in its sandbox, asks for the files it may open.
+    private @Nullable ParcelFileDescriptor openFileBroker(int processSlot) throws IOException {
+        File writableFolder = ServiceUtils.getWebProcessFolder(applicationContext, processSlot);
+        // What an earlier process of this service left. That process has ended, or its slot would not be free.
+        File[] leftFiles = writableFolder.listFiles();
+        if (leftFiles != null) {
+            for (File file : leftFiles)
+                file.delete();
+        }
+        writableFolder.mkdirs();
+
+        String[] readablePaths = ServiceUtils.getWebProcessReadablePaths(applicationContext);
+        int fd = addFileBrokerProcess(readablePaths, writableFolder.getAbsolutePath());
+        return fd >= 0 ? ParcelFileDescriptor.adoptFd(fd) : null;
     }
 
     /**

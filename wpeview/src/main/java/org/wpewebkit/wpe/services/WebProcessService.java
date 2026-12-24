@@ -22,6 +22,7 @@
 
 package org.wpewebkit.wpe.services;
 
+import android.app.Application;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.os.Environment;
@@ -29,6 +30,7 @@ import android.os.ParcelFileDescriptor;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import org.freedesktop.gstreamer.GStreamer;
 import org.wpewebkit.wpe.WPEProcessType;
@@ -83,17 +85,9 @@ public class WebProcessService extends WPEService {
         envStrings.add(appInfo.nativeLibraryDir);
 
         String cachePath = context.getCacheDir().getAbsolutePath();
-        envStrings.add("TMP");
-        envStrings.add(cachePath);
-        envStrings.add("TEMP");
-        envStrings.add(cachePath);
-        envStrings.add("TMPDIR");
-        envStrings.add(cachePath);
-        envStrings.add("WPE_SHELL_MEDIA_DISK_CACHE_PATH");
-        envStrings.add(cachePath);
+        int processSlot = Integer.parseInt(Application.getProcessName().replaceAll(".*[^0-9]", ""));
+        String temporaryPath = ServiceUtils.getWebProcessFolder(context, processSlot).getAbsolutePath();
         envStrings.add("XDG_CACHE_HOME");
-        envStrings.add(cachePath);
-        envStrings.add("XDG_RUNTIME_DIR");
         envStrings.add(cachePath);
 
         envStrings.add("GST_REGISTRY");
@@ -169,12 +163,21 @@ public class WebProcessService extends WPEService {
             Log.w(LOGTAG,
                   "Cannot initialize GStreamer JNI interface, multimedia hardware acceleration will be disabled", e);
         }
+
+        // After GStreamer, which points some of these to the cache folder. The sandbox keeps that out of reach.
+        setupNativeEnvironment(new String[] {"TMP", temporaryPath, "TEMP", temporaryPath, "TMPDIR", temporaryPath,
+                                             "WPE_SHELL_MEDIA_DISK_CACHE_PATH", temporaryPath, "XDG_RUNTIME_DIR",
+                                             temporaryPath});
     }
 
     @Override
-    protected void initializeServiceMain(long pid, @NonNull ParcelFileDescriptor parcelFd) {
+    protected void initializeServiceMain(long pid, @NonNull ParcelFileDescriptor parcelFd,
+                                         @Nullable ParcelFileDescriptor fileBroker) {
         Log.d(LOGTAG,
               "initializeServiceMain() pid: " + pid + ", fd: " + parcelFd + ", native value: " + parcelFd.getFd());
+        if (fileBroker == null)
+            throw new IllegalStateException("A web process runs no page without its sandbox");
+        enterSandbox(fileBroker.detachFd());
         initializeNativeMain(pid, WPEProcessType.WebProcess.getValue(), parcelFd.detachFd());
     }
 }

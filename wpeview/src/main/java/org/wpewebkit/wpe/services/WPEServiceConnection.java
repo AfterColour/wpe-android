@@ -33,6 +33,7 @@ import android.os.RemoteException;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import org.wpewebkit.wpe.IWPEService;
 import org.wpewebkit.wpe.IWPEServiceHost;
@@ -47,6 +48,7 @@ public final class WPEServiceConnection implements ServiceConnection {
     private final long pid;
     private final WPEProcessType processType;
     private ParcelFileDescriptor parcelFd;
+    private @Nullable ParcelFileDescriptor fileBroker;
     // Whether the service connected, so that its process is watched, and whether that process ended. The binder is
     // kept until then, as Android drops the death link of a binder nobody holds.
     private boolean connected;
@@ -57,10 +59,12 @@ public final class WPEServiceConnection implements ServiceConnection {
     protected final Handler handler = new Handler(Looper.myLooper());
 
     public WPEServiceConnection(long pid, @NonNull WPEProcessType processType, @NonNull ParcelFileDescriptor parcelFd,
+                                @Nullable ParcelFileDescriptor fileBroker,
                                 @NonNull WPEServiceConnectionListener listener) {
         this.pid = pid;
         this.processType = processType;
         this.parcelFd = parcelFd;
+        this.fileBroker = fileBroker;
         this.listener = listener;
     }
 
@@ -106,6 +110,9 @@ public final class WPEServiceConnection implements ServiceConnection {
         bundle.putLong("pid", pid);
         bundle.putParcelable("fd", fd);
         parcelFd = null;
+        ParcelFileDescriptor brokerFd = fileBroker;
+        bundle.putParcelable("fileBroker", brokerFd);
+        fileBroker = null;
 
         IWPEServiceHost serviceHost = new IWPEServiceHost.Stub() {
             @Override
@@ -130,6 +137,8 @@ public final class WPEServiceConnection implements ServiceConnection {
             // The service has its own copy of the socket now. Keeping this one open would keep the connection open
             // after the service's process ends, as when Android ends it, and WebKit would not know that it is gone.
             closeSocket(fd);
+            if (brokerFd != null)
+                closeSocket(brokerFd);
         }
     }
 
@@ -151,6 +160,10 @@ public final class WPEServiceConnection implements ServiceConnection {
         if (parcelFd != null) {
             closeSocket(parcelFd);
             parcelFd = null;
+        }
+        if (fileBroker != null) {
+            closeSocket(fileBroker);
+            fileBroker = null;
         }
     }
 

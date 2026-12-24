@@ -22,9 +22,11 @@
 
 package org.wpewebkit.wpe.services;
 
+import android.app.ActivityManager;
 import android.app.Service;
 import android.content.Intent;
 import android.hardware.display.DisplayManager;
+import android.os.Binder;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.ParcelFileDescriptor;
@@ -39,6 +41,8 @@ import androidx.annotation.Nullable;
 
 import org.wpewebkit.wpe.IWPEService;
 import org.wpewebkit.wpe.IWPEServiceHost;
+
+import java.util.List;
 
 public abstract class WPEService extends Service {
     private static final String LOGTAG = "WPEService";
@@ -57,19 +61,24 @@ public abstract class WPEService extends Service {
         @SuppressWarnings("deprecation")
         public int connect(@NonNull Bundle args, @NonNull IWPEServiceHost serviceHost) {
             Log.d(LOGTAG, "IWPEService.Stub::connect()");
+            if (!isCallerTheApp())
+                throw new SecurityException("Only the process of the app may use its services");
             this.serviceHost = serviceHost;
             currentServiceHost = serviceHost;
 
             long pid = args.getLong("pid");
             final ParcelFileDescriptor parcelFd;
+            final ParcelFileDescriptor fileBroker;
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                 parcelFd = args.getParcelable("fd", ParcelFileDescriptor.class);
+                fileBroker = args.getParcelable("fileBroker", ParcelFileDescriptor.class);
             } else {
                 parcelFd = args.getParcelable("fd");
+                fileBroker = args.getParcelable("fileBroker");
             }
 
             new Thread(() -> {
-                WPEService.this.initializeServiceMain(pid, parcelFd);
+                WPEService.this.initializeServiceMain(pid, parcelFd, fileBroker);
 
                 // Clean exit
                 try {
@@ -84,6 +93,21 @@ public abstract class WPEService extends Service {
             return -1;
         }
     };
+
+    // Whether the call comes from the main process of the app. A web process has the same user id, so Android lets it
+    // bind services too, and one that a page took over could run a network process that hands it the user's data.
+    private boolean isCallerTheApp() {
+        int pid = Binder.getCallingPid();
+        List<ActivityManager.RunningAppProcessInfo> processes =
+            getSystemService(ActivityManager.class).getRunningAppProcesses();
+        if (processes == null)
+            return false;
+        for (ActivityManager.RunningAppProcessInfo process : processes) {
+            if (process.pid == pid)
+                return process.processName.equals(getApplicationInfo().processName);
+        }
+        return false;
+    }
 
     // Called from native code (LocalNetwork.cpp) when Android blocks a connection to the local network, before the
     // connection is ended.
@@ -109,10 +133,12 @@ public abstract class WPEService extends Service {
     }
 
     protected static native void setupNativeEnvironment(@NonNull String[] envStringsArray);
+    protected static native void enterSandbox(int fileBroker);
     protected static native void initializeNativeMain(long pid, int processType, int fd);
 
     protected abstract void setupServiceEnvironment();
-    protected abstract void initializeServiceMain(long pid, @NonNull ParcelFileDescriptor parcelFd);
+    protected abstract void initializeServiceMain(long pid, @NonNull ParcelFileDescriptor parcelFd,
+                                                  @Nullable ParcelFileDescriptor fileBroker);
 
     @Override
     public void onCreate() {

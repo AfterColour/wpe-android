@@ -22,6 +22,7 @@
 #include "Init.h"
 #include "LocalNetwork.h"
 #include "Logging.h"
+#include "Sandbox.h"
 
 #include <cassert>
 #include <cinttypes>
@@ -36,6 +37,11 @@ void setupNativeEnvironment(JNIEnv* /*env*/, jclass /*klass*/, jstringArray envS
 {
     Logging::logDebug("setupNativeEnvironment()");
     Environment::configureEnvironment(envStringsArray);
+}
+
+void enterSandbox(JNIEnv* /*env*/, jclass /*klass*/, jint fileBroker) noexcept
+{
+    Sandbox::enter(fileBroker);
 }
 
 void initializeNativeMain(JNIEnv* /*env*/, jclass /*klass*/, jlong pid, jint type, jint fileDesc) noexcept
@@ -112,6 +118,7 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* javaVM, void* /*reserved*/)
     JNI::Class("org/wpewebkit/wpe/services/WPEService")
         .registerNativeMethods(
             JNI::StaticNativeMethod<void(jstringArray)>("setupNativeEnvironment", setupNativeEnvironment),
+            JNI::StaticNativeMethod<void(jint)>("enterSandbox", enterSandbox),
             JNI::StaticNativeMethod<void(jlong, jint, jint)>("initializeNativeMain", initializeNativeMain));
 
     return JNI::VERSION;

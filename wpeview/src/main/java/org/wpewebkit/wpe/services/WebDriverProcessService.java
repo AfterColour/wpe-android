@@ -5,6 +5,7 @@ import android.os.ParcelFileDescriptor;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import org.wpewebkit.wpe.WPEProcessType;
 
@@ -34,7 +35,8 @@ public class WebDriverProcessService extends WPEService {
         setupNativeEnvironment(envStringsArray);
     }
     @Override
-    protected void initializeServiceMain(long pid, @NonNull ParcelFileDescriptor parcelFd) {
+    protected void initializeServiceMain(long pid, @NonNull ParcelFileDescriptor parcelFd,
+                                         @Nullable ParcelFileDescriptor fileBroker) {
         Log.d(LOGTAG, "initializeServiceMain()");
 
         initializeNativeMain(pid, WPEProcessType.WebDriverProcess.getValue(), 0);

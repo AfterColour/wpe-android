@@ -26,6 +26,7 @@ import android.os.ParcelFileDescriptor;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import org.wpewebkit.wpe.WPEProcessType;
 
@@ -52,7 +53,8 @@ public class NetworkProcessService extends WPEService {
     }
 
     @Override
-    protected void initializeServiceMain(long pid, @NonNull ParcelFileDescriptor parcelFd) {
+    protected void initializeServiceMain(long pid, @NonNull ParcelFileDescriptor parcelFd,
+                                         @Nullable ParcelFileDescriptor fileBroker) {
         Log.d(LOGTAG,
               "initializeServiceMain() pid: " + pid + ", fd: " + parcelFd + ", native value: " + parcelFd.getFd());
         initializeNativeMain(pid, WPEProcessType.NetworkProcess.getValue(), parcelFd.detachFd());
