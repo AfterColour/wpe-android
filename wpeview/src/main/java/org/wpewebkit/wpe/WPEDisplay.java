@@ -229,6 +229,7 @@ public final class WPEDisplay {
     // from the InputDeviceListener inner class (avoids a synthetic accessor).
     void updateInputDevices() {
         int devices = INPUT_DEVICE_KEYBOARD;
+        boolean builtInMouse = false;
         if (emulatesTouchscreen)
             devices |= INPUT_DEVICE_MOUSE | INPUT_DEVICE_TOUCHSCREEN;
         for (int deviceId : inputManager.getInputDeviceIds()) {
@@ -237,9 +238,17 @@ public final class WPEDisplay {
                 continue;
             if (device.supportsSource(InputDevice.SOURCE_TOUCHSCREEN))
                 devices |= INPUT_DEVICE_TOUCHSCREEN;
-            if (device.supportsSource(InputDevice.SOURCE_MOUSE))
-                devices |= INPUT_DEVICE_MOUSE;
+            if (device.supportsSource(InputDevice.SOURCE_MOUSE)) {
+                if (device.isExternal())
+                    devices |= INPUT_DEVICE_MOUSE;
+                else
+                    builtInMouse = true;
+            }
         }
+        // Some phones have a hidden touchpad (Galaxy Z Fold: sec_touchpad). With it, pages would take the phone for a
+        // computer with a mouse: WebKit prefers a mouse to a touchscreen.
+        if (builtInMouse && (devices & INPUT_DEVICE_TOUCHSCREEN) == 0)
+            devices |= INPUT_DEVICE_MOUSE;
         if (mNativePtr != 0)
             nativeSetAvailableInputDevices(mNativePtr, devices);
     }
