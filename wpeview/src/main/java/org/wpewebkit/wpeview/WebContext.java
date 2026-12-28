@@ -349,6 +349,17 @@ public class WebContext {
     }
 
     /**
+     * Has the pages of this context, also those already open, see the time zone with the given IANA name, as
+     * {@code Europe/Amsterdam}, in place of the one of the device, or that one again for null.
+     *
+     * @throws IllegalStateException if called on a thread other than the main one, or once the context is destroyed.
+     */
+    public void setTimeZone(@Nullable String timeZone) {
+        checkUsable();
+        webContext.setTimeZone(timeZone);
+    }
+
+    /**
      * Whether the session of this context is ephemeral: it keeps cookies, cache and website data in memory only, and
      * they end with the context. That of a context in automation mode always is.
      *

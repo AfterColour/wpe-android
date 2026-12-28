@@ -53,6 +53,8 @@ public final class PreferredLanguages {
     // The languages WebKit has, or null before the first web context gives it any.
     private static @Nullable String[] languages;
     private static boolean followingDevice;
+    // The languages that the app set in place of those of the device, or null.
+    private static @Nullable String[] chosen;
 
     private PreferredLanguages() {}
 
@@ -81,9 +83,16 @@ public final class PreferredLanguages {
         contexts.remove(context);
     }
 
+    /** Gives pages these languages, as BCP 47 tags, in place of those of the device, or those again for null. */
+    @MainThread
+    public static void set(@NonNull Context context, @Nullable String[] tags) {
+        chosen = tags == null || tags.length == 0 ? null : tags.clone();
+        update(context.getApplicationContext().getResources().getConfiguration().getLocales());
+    }
+
     // Package-private: called from the ComponentCallbacks inner class (avoids a synthetic accessor).
     static void update(@NonNull LocaleList locales) {
-        String[] tags = toLanguageTags(locales);
+        String[] tags = chosen != null ? chosen : toLanguageTags(locales);
         // With no web context there is nobody to give them to; the next one gets them.
         if (contexts.isEmpty() || Arrays.equals(tags, languages))
             return;

@@ -98,6 +98,7 @@ public:
             JNI::NativeMethod<jboolean(jlong)>("nativeIsAutomationMode", nativeIsAutomationMode),
             JNI::NativeMethod<jlong(jlong)>("nativeGetWebKitWebContextPtr", nativeGetWebKitWebContextPtr),
             JNI::NativeMethod<void(jlong, jstringArray)>("nativeSetPreferredLanguages", nativeSetPreferredLanguages),
+            JNI::NativeMethod<void(jlong, jstring)>("nativeSetTimeZone", nativeSetTimeZone),
             JNI::NativeMethod<void(jlong, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jdouble, jlong)>(
                 "nativeUpdateGeolocationPosition", nativeUpdateGeolocationPosition),
             JNI::NativeMethod<void(jlong, jstring)>("nativeGeolocationFailed", nativeGeolocationFailed),
@@ -126,6 +127,7 @@ private:
     static jboolean nativeIsAutomationMode(JNIEnv*, jobject, jlong nativePtr);
     static jlong nativeGetWebKitWebContextPtr(JNIEnv*, jobject, jlong nativePtr);
     static void nativeSetPreferredLanguages(JNIEnv*, jobject, jlong nativePtr, jstringArray languagesArray);
+    static void nativeSetTimeZone(JNIEnv*, jobject, jlong nativePtr, jstring timeZone);
     static void nativeUpdateGeolocationPosition(JNIEnv*, jobject, jlong nativePtr, jdouble latitude, jdouble longitude,
         jdouble accuracy, jdouble altitude, jdouble altitudeAccuracy, jdouble heading, jdouble speed,
         jlong timeSeconds);
@@ -268,6 +270,15 @@ void JNIWebKitWebContextCache::nativeSetPreferredLanguages(
 
     webkit_web_context_set_preferred_languages(
         JNI::from_jlong<WebKitWebContextBridge>(nativePtr)->m_context, languages);
+}
+
+void JNIWebKitWebContextCache::nativeSetTimeZone(JNIEnv*, jobject, jlong nativePtr, jstring timeZone)
+{
+    // The JNI::String must outlive its content, whose release uses the Java string.
+    auto javaTimeZone = JNI::String(timeZone);
+    auto content = javaTimeZone.getContent();
+    webkit_web_context_set_time_zone_override(
+        JNI::from_jlong<WebKitWebContextBridge>(nativePtr)->m_context, content ? content.get() : nullptr);
 }
 
 // The values a position does not have are NaN, and a time of 0 is the current one.

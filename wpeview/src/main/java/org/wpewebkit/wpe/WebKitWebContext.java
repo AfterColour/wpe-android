@@ -248,6 +248,15 @@ public final class WebKitWebContext {
     }
 
     /**
+     * Sets the time zone that pages get, as an IANA name, or the one of the device for null. The open pages get it,
+     * too, and what they format from then on is in it.
+     */
+    public void setTimeZone(@Nullable String timeZone) {
+        if (mNativePtr != 0)
+            nativeSetTimeZone(mNativePtr, timeZone);
+    }
+
+    /**
      * Sets the origins whose pages may show notifications, and those that may not, as {@code scheme://host:port}
      * addresses, which each web process that starts from now on takes. The running ones keep what they had.
      */
@@ -305,6 +314,7 @@ public final class WebKitWebContext {
     private native boolean nativeIsAutomationMode(long nativePtr);
     private native long nativeGetWebKitWebContextPtr(long nativePtr);
     private native void nativeSetPreferredLanguages(long nativePtr, String[] languages);
+    private native void nativeSetTimeZone(long nativePtr, String timeZone);
     private native void nativeUpdateGeolocationPosition(long nativePtr, double latitude, double longitude,
                                                         double accuracy, double altitude, double altitudeAccuracy,
                                                         double heading, double speed, long timeSeconds);
