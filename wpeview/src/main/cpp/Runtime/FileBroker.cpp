@@ -149,6 +149,25 @@ std::string normalize(const std::string& path)
     return result.empty() ? "/" : result;
 }
 
+// Names the files about the process by its number: /proc/self is this process here. The kernel also takes the number of
+// any thread for that of a process, without a word of whose it is, and some graphics drivers read /proc/<thread>/comm.
+std::string nameProcess(const std::string& path, pid_t pid)
+{
+    static const std::string proc = "/proc/";
+    if (!startsWith(path, proc))
+        return path;
+    auto end = std::min(path.find('/', proc.size()), path.size());
+    auto name = path.substr(proc.size(), end - proc.size());
+    auto process = proc + std::to_string(pid);
+    if (name == "self")
+        return process + path.substr(end);
+    bool isNumber = std::all_of(name.begin(), name.end(), [](char digit) { return digit >= '0' && digit <= '9'; });
+    if (name.empty() || !isNumber || proc + name == process)
+        return path;
+    auto thread = process + "/task/" + name;
+    return access(thread.c_str(), F_OK) ? path : thread + path.substr(end);
+}
+
 enum class Access {
     None,
     Read,
@@ -272,9 +291,7 @@ int Client::answer(const Request& request, int folder, pid_t pid, Response& resp
     }
     if (path[0] != '/')
         path = (folder >= 0 ? pathOf(folder) : std::string()) + "/" + path;
-    path = normalize(path);
-    if (path == "/proc/self" || startsWith(path, "/proc/self/"))
-        path = "/proc/" + std::to_string(pid) + path.substr(strlen("/proc/self"));
+    path = nameProcess(normalize(path), pid);
 
     int error = EACCES;
     switch (request.operation) {
