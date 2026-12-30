@@ -943,6 +943,20 @@ public class WebView extends FrameLayout {
     }
 
     /**
+     * Sets the volume of the sound of the page, from 0 to 3, where 1 is the usual one and 3 is three times as loud. The
+     * media elements of the page keep their own volume values, which this multiplies. As with {@link #setAudioMuted},
+     * the setting belongs to the page, which keeps it for what it loads later, and every page starts with 1. After
+     * {@link #destroy()}, and while the view shows no page, this does nothing.
+     *
+     * @throws IllegalArgumentException if the volume is not from 0 to 3.
+     */
+    public void setAudioVolume(float volume) {
+        WebPage target = pageFor("setAudioVolume");
+        if (target != null)
+            target.setAudioVolume(volume);
+    }
+
+    /**
      * Whether the page is muted ({@link #setAudioMuted}). After {@link #destroy()}, whether it was then. False while
      * the view shows no page.
      */
@@ -1235,6 +1249,19 @@ public class WebView extends FrameLayout {
     }
 
     /**
+     * Prints the page into a PDF, as {@link WebPage#printToPdf} does. The callback gets null if that fails, and while
+     * the view shows no page.
+     */
+    public void printToPdf(float width, float height, float top, float right, float bottom, float left,
+                           @NonNull WebPage.PdfCallback callback) {
+        WebPage target = pageFor("printToPdf");
+        if (target != null)
+            target.printToPdf(width, height, top, right, bottom, left, callback);
+        else
+            getContext().getMainExecutor().execute(() -> callback.onResult(null));
+    }
+
+    /**
      * The buffer that {@link #getShownFrame} returns now, as a number that stays the same for as long as the page shows
      * it, or 0. The page shows a few buffers in turn, so a number that was there before comes again with a new frame.
      * See {@link #getShownFrameCount} to tell frames apart.
@@ -1518,6 +1545,13 @@ public class WebView extends FrameLayout {
             WebView target = target();
             if (target != null)
                 target.chromeClient.onPlayingAudioChanged(target, isPlayingAudio);
+        }
+
+        @Override
+        public void onPrintRequested(@NonNull WebPage source) {
+            WebView target = target();
+            if (target != null)
+                target.chromeClient.onPrintRequested(target);
         }
 
         @Override

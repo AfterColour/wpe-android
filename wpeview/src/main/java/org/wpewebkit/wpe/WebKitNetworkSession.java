@@ -24,7 +24,9 @@ import androidx.annotation.Nullable;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * WebKitNetworkSession is an owning JNI proxy for a native WebKitNetworkSession instance.
@@ -68,6 +70,75 @@ public final class WebKitNetworkSession {
     public boolean isITPEnabled() { return nativeIsITPEnabled(mNativePtr); }
 
     public boolean isEphemeral() { return nativeIsEphemeral(mNativePtr); }
+
+    /** Carries out what sites want from a push service, and shows the notifications of their service workers. */
+    @FunctionalInterface
+    public interface PushService {
+        void onOperation(@NonNull String operation, @NonNull String details, long request);
+    }
+
+    /** Receives whether a service worker took an event. */
+    @FunctionalInterface
+    public interface EventCallback {
+        void onResult(boolean handled);
+    }
+
+    private PushService pushService;
+    private final Map<Long, EventCallback> eventCallbacks = new HashMap<>();
+    private long lastEvent = 0;
+
+    /** Has the service carry out the operations that webkit_network_session_set_push_service() tells of. */
+    public void setPushService(@NonNull PushService service) {
+        pushService = service;
+        if (mNativePtr != 0)
+            nativeSetPushService(mNativePtr);
+    }
+
+    public void completePushRequest(long request, @Nullable String answer) {
+        if (mNativePtr != 0 && request != 0)
+            nativeCompletePushRequest(mNativePtr, request, answer);
+    }
+
+    /** Sets the origins that may show notifications, and those that may not, for the open pages too. */
+    public void setNotificationPermissions(@NonNull String[] allowed, @NonNull String[] denied) {
+        if (mNativePtr != 0)
+            nativeSetNotificationPermissions(mNativePtr, allowed, denied);
+    }
+
+    /** Gives a push message, or null for one without data, to the service worker of the scope. */
+    public void processPushMessage(@NonNull String scope, @Nullable byte[] message, @NonNull EventCallback callback) {
+        if (mNativePtr != 0)
+            nativeProcessPushMessage(mNativePtr, scope, message, newEvent(callback));
+        else
+            MainLooperDispatcher.postLater(() -> callback.onResult(false));
+    }
+
+    /** Tells the service worker that showed the notification that the user clicked it, or closed it. */
+    public void processNotificationEvent(@NonNull String notification, boolean clicked,
+                                         @NonNull EventCallback callback) {
+        if (mNativePtr != 0)
+            nativeProcessNotificationEvent(mNativePtr, notification, clicked, newEvent(callback));
+        else
+            MainLooperDispatcher.postLater(() -> callback.onResult(false));
+    }
+
+    private long newEvent(@NonNull EventCallback callback) {
+        eventCallbacks.put(++lastEvent, callback);
+        return lastEvent;
+    }
+
+    // Called back after the native call returns, so that what the app throws reaches the app.
+    @Keep
+    private void onPushOperation(@NonNull String operation, @NonNull String details, long request) {
+        MainLooperDispatcher.postLater(() -> pushService.onOperation(operation, details, request));
+    }
+
+    @Keep
+    private void onEventProcessed(long event, boolean handled) {
+        EventCallback callback = eventCallbacks.remove(event);
+        if (callback != null)
+            MainLooperDispatcher.postLater(() -> callback.onResult(handled));
+    }
 
     /** A site that WebKit's tracking prevention saw in pages of other sites, with those sites. */
     public static final class ITPThirdParty {
@@ -177,6 +248,14 @@ public final class WebKitNetworkSession {
     private native boolean nativeIsITPEnabled(long nativePtr);
     private native boolean nativeIsEphemeral(long nativePtr);
     private native void nativeGetITPSummary(long nativePtr, @NonNull ITPSummaryCallbackHolder callbackHolder);
+    private native void nativeSetPushService(long nativePtr);
+    private native void nativeCompletePushRequest(long nativePtr, long request, @Nullable String answer);
+    private native void nativeSetNotificationPermissions(long nativePtr, @NonNull String[] allowed,
+                                                         @NonNull String[] denied);
+    private native void nativeProcessPushMessage(long nativePtr, @NonNull String scope, @Nullable byte[] message,
+                                                 long event);
+    private native void nativeProcessNotificationEvent(long nativePtr, @NonNull String notification, boolean clicked,
+                                                       long event);
     private static native @NonNull String nativeGetRegistrableDomain(@NonNull String host);
     private static native @NonNull String nativeGetWebsiteDataName(@NonNull String host);
 }

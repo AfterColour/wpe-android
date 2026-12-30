@@ -307,6 +307,12 @@ public final class WebKitWebView {
             nativeSetIsMuted(mNativePtr, muted);
     }
 
+    /** From 0 to 3, where 1 is the usual volume. */
+    public void setMediaVolume(float volume) {
+        if (mNativePtr != 0)
+            nativeSetMediaVolume(mNativePtr, volume);
+    }
+
     /** Sets both to one of the {@code CAPTURE_STATE_*} values, for what the page captures now. */
     public void setCaptureState(int state) {
         if (mNativePtr != 0)
@@ -376,6 +382,47 @@ public final class WebKitWebView {
         });
     }
 
+    /** Hears of the loads of the page, whose fate {@link #decideResourceLoad} tells. */
+    @FunctionalInterface
+    public interface ResourceLoadHandler {
+        void onResourceLoad(@NonNull String load, long decision);
+    }
+
+    private ResourceLoadHandler resourceLoadHandler;
+
+    /** Has each load of the page wait for the handler, or for none if it is null. */
+    public void setResourceLoadHandler(@Nullable ResourceLoadHandler handler) {
+        boolean changes = (handler == null) != (resourceLoadHandler == null);
+        resourceLoadHandler = handler;
+        if (mNativePtr != 0 && changes)
+            nativeSetResourceLoadHandler(mNativePtr, handler != null);
+    }
+
+    public void decideResourceLoad(long decision, @Nullable String answer) {
+        if (mNativePtr != 0)
+            nativeDecideResourceLoad(mNativePtr, decision, answer);
+    }
+
+    @Keep
+    private void onResourceLoad(@NonNull String load, long decision) {
+        MainLooperDispatcher.postLater(() -> {
+            // The loads that waited go on once there is no handler.
+            if (mNativePtr != 0 && resourceLoadHandler != null)
+                resourceLoadHandler.onResourceLoad(load, decision);
+        });
+    }
+
+    /** Adds a style sheet of the user's to the open page and those after it. */
+    public void addUserStyle(@NonNull String source, boolean allFrames) {
+        if (mNativePtr != 0)
+            nativeAddUserStyle(mNativePtr, source, allFrames);
+    }
+
+    public void removeAddedUserStyles() {
+        if (mNativePtr != 0)
+            nativeRemoveAddedUserStyles(mNativePtr);
+    }
+
     public void setCorsAllowlist(@NonNull String[] patterns) {
         if (mNativePtr != 0)
             nativeSetCorsAllowlist(mNativePtr, patterns);
@@ -436,6 +483,16 @@ public final class WebKitWebView {
         nativeCaptureSnapshot(mNativePtr, region, maxWidth, maxHeight, new SnapshotCallbackHolder(callback));
     }
 
+    // The sizes are in points. WebPage checks them.
+    @UiThread
+    public void printToPdf(float width, float height, float top, float right, float bottom, float left,
+                           @NonNull PdfCallback callback) {
+        if (mNativePtr == 0)
+            MainLooperDispatcher.postLater(() -> callback.onResult(null));
+        else
+            nativePrintToPdf(mNativePtr, width, height, top, right, bottom, left, new PdfCallbackHolder(callback));
+    }
+
     // In the world worldName, or in that of the page for null.
     public void evaluateJavascript(@NonNull String script, @Nullable String worldName,
                                    @Nullable EvalCallback callback) {
@@ -493,6 +550,10 @@ public final class WebKitWebView {
     }
 
     @FunctionalInterface
+    public interface PdfCallback {
+        void onResult(@Nullable byte[] pdf);
+    }
+
     public interface SnapshotCallback {
         void onResult(@Nullable Bitmap bitmap);
     }
@@ -614,6 +675,8 @@ public final class WebKitWebView {
         void onLoginFormSubmitted(@NonNull LoginForm form);
         /** A content filter blocked a load of the page. */
         void onContentBlocked();
+        /** The page called window.print(). */
+        void onPrintRequested();
     }
 
     private @Nullable Listener listener;
@@ -865,6 +928,13 @@ public final class WebKitWebView {
     }
 
     @Keep
+    private void onPrintRequested() {
+        Listener currentListener = listener;
+        if (currentListener != null)
+            MainLooperDispatcher.post(currentListener::onPrintRequested);
+    }
+
+    @Keep
     private void onIsPlayingAudioChanged(boolean isPlayingAudio) {
         Listener currentListener = listener;
         if (currentListener != null)
@@ -1051,6 +1121,17 @@ public final class WebKitWebView {
         }
     }
 
+    private static class PdfCallbackHolder {
+        private final PdfCallback callback;
+
+        PdfCallbackHolder(@NonNull PdfCallback callback) { this.callback = callback; }
+
+        @Keep
+        public void commitResult(@Nullable byte[] pdf) {
+            MainLooperDispatcher.postLater(() -> callback.onResult(pdf));
+        }
+    }
+
     private static class EvalCallbackHolder {
         private final EvalCallback callback;
 
@@ -1115,6 +1196,13 @@ public final class WebKitWebView {
     static native void nativeReplyToScriptMessage(long replyPtr, @Nullable String answer);
     private native void nativeSetCorsAllowlist(long nativePtr, @NonNull String[] patterns);
     private native void nativeSetIsMuted(long nativePtr, boolean muted);
+    private native void nativeSetMediaVolume(long nativePtr, float volume);
+    private native void nativeSetResourceLoadHandler(long nativePtr, boolean on);
+    private native void nativeDecideResourceLoad(long nativePtr, long decision, @Nullable String answer);
+    private native void nativeAddUserStyle(long nativePtr, @NonNull String source, boolean allFrames);
+    private native void nativeRemoveAddedUserStyles(long nativePtr);
+    private native void nativePrintToPdf(long nativePtr, float width, float height, float top, float right,
+                                         float bottom, float left, @NonNull PdfCallbackHolder callbackHolder);
     private native void nativeSetCaptureState(long nativePtr, int state);
     private native boolean nativeIsMuted(long nativePtr);
     private native void nativeFindSearch(long nativePtr, @NonNull String text, int options, int maxMatchCount);

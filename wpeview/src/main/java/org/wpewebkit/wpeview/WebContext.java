@@ -474,8 +474,9 @@ public class WebContext {
      * requests for {@link WPEPermissionRequest#RESOURCE_NOTIFICATIONS}: these lists replace the ones set before. Each
      * web process of this context that starts from now on takes them, for {@code Notification.permission} and
      * {@code new Notification()} in its pages, which do not ask the app; a refused origin reads "default" there until
-     * its page asks. The web processes that run keep what they had, so the app sets the lists before the first page
-     * loads, and again after each change. Every web process of the context gets the whole lists.
+     * its page asks. The web processes that run keep what they had, unless the context has a {@link PushService}, so
+     * the app sets the lists before the first page loads, and again after each change. Every web process of the
+     * context gets the whole lists.
      *
      * <p>An origin is given as {@link WPEPermissionRequest#getOrigin()} gives it; any address of the origin will do.
      *
@@ -485,6 +486,81 @@ public class WebContext {
     public void setNotificationPermissions(@NonNull Collection<Uri> allowed, @NonNull Collection<Uri> denied) {
         checkUsable();
         webContext.setNotificationPermissions(notificationOrigins(allowed), notificationOrigins(denied));
+        networkSession.setNotificationPermissions(notificationOrigins(allowed), notificationOrigins(denied));
+    }
+
+    /** What the pages and the service workers of a context want from the push service of the app. */
+    @FunctionalInterface
+    public interface PushService {
+        /**
+         * Called on the main thread for these operations, whose {@code details} are a JSON object:
+         *
+         * <ul>
+         * <li>"subscribe" with "scope" and "applicationServerKey": the answer has "endpoint",
+         *     "applicationServerKey", "p256dh" and "auth", or "error", and "denied" if the user did not allow it.
+         * <li>"subscription" with "scope": the answer is that of "subscribe", or null if there is none.
+         * <li>"unsubscribe" with "scope": the answer is "true" if there was a subscription.
+         * <li>"notifications" with "origin": the answer is an array of what "show" told and is still shown.
+         * <li>"show" with "id", "title", "body", "icon", "tag", "scope" and more, which the app keeps for {@link
+         *     WebContext#processNotificationEvent}. One replaces another one of its scope that has the same tag,
+         *     unless that is empty.
+         * <li>"close" with "id".
+         * <li>"open" with "url": a service worker opens a window.
+         * </ul>
+         *
+         * @param request what {@link WebContext#completePushRequest} takes to answer, or 0 if there is no answer.
+         */
+        void onOperation(@NonNull String operation, @NonNull String details, long request);
+    }
+
+    /** Receives whether a service worker took an event. */
+    @FunctionalInterface
+    public interface EventCallback {
+        void onResult(boolean handled);
+    }
+
+    /**
+     * Lets the sites of this context subscribe to push messages, and show notifications by their service workers,
+     * which {@code service} carries out. The app sets the notification permissions after this.
+     *
+     * @throws IllegalStateException if called on a thread other than the main one, or once the context is destroyed.
+     */
+    public void setPushService(@NonNull PushService service) {
+        checkUsable();
+        networkSession.setPushService(Objects.requireNonNull(service, "service")::onOperation);
+    }
+
+    /**
+     * Answers an operation of the push service, in JSON, or with null if there is no answer.
+     *
+     * @throws IllegalStateException if called on a thread other than the main one, or once the context is destroyed.
+     */
+    public void completePushRequest(long request, @Nullable String answer) {
+        checkUsable();
+        networkSession.completePushRequest(request, answer);
+    }
+
+    /**
+     * Gives a push message, decrypted, or null for one without data, to the service worker of {@code scope}, which
+     * starts for it, even without a page. A site that may not show notifications gets none.
+     *
+     * @throws IllegalStateException if called on a thread other than the main one, or once the context is destroyed.
+     */
+    public void processPushMessage(@NonNull String scope, @Nullable byte[] message, @NonNull EventCallback callback) {
+        checkUsable();
+        networkSession.processPushMessage(scope, message, callback::onResult);
+    }
+
+    /**
+     * Tells the service worker that showed {@code notification}, which is what the operation "show" told, that the
+     * user clicked it, or closed it.
+     *
+     * @throws IllegalStateException if called on a thread other than the main one, or once the context is destroyed.
+     */
+    public void processNotificationEvent(@NonNull String notification, boolean clicked,
+                                         @NonNull EventCallback callback) {
+        checkUsable();
+        networkSession.processNotificationEvent(notification, clicked, callback::onResult);
     }
 
     /**

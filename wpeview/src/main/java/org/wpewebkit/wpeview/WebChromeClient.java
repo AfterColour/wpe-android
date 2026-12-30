@@ -74,6 +74,12 @@ public class WebChromeClient {
     public void onPlayingAudioChanged(@NonNull WebView view, boolean isPlayingAudio) {}
 
     /**
+     * Tells the app that the page asks to be printed, with {@code window.print()}. It can offer that to the user, with
+     * {@link WebView#printToPdf} and {@code android.print.PrintManager}. The page does not wait for it.
+     */
+    public void onPrintRequested(@NonNull WebView view) {}
+
+    /**
      * Tells the app that the page started or stopped using a camera or the microphone: see
      * {@link WebPageChromeClient#onCaptureStateChanged}.
      */

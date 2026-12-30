@@ -644,6 +644,56 @@ public final class WebPage {
         webKitWebView.setCorsAllowlist(patterns.toArray(new String[0]));
     }
 
+    /** Decides about the loads of a page. */
+    @FunctionalInterface
+    public interface ResourceLoadHandler {
+        /**
+         * Called on the main thread for each load, which waits for {@link WebPage#decideResourceLoad}, and for what
+         * becomes of it, which has to be answered too.
+         *
+         * @param load a JSON object with "id", "url", "headers", an array of names and values, and "event":
+         *     "request", a new load, with "method", "type", as in the webRequest API of extensions, "initiator",
+         *     "frame" and "isMain"; "redirect" with "status", where "url" is the new address; "response" with
+         *     "status"; "finished"; or "failed" with "error".
+         */
+        void onResourceLoad(@NonNull String load, long decision);
+    }
+
+    /**
+     * Has {@code handler} decide about the loads of the page from now on, or no one if it is null, which lets those
+     * that wait go on. Every load takes longer with one.
+     */
+    public void setResourceLoadHandler(@Nullable ResourceLoadHandler handler) {
+        checkThread();
+        webKitWebView.setResourceLoadHandler(handler == null ? null : handler::onResourceLoad);
+    }
+
+    /**
+     * Answers a {@link ResourceLoadHandler}. Null lets the load go on. Otherwise the answer is a JSON object whose
+     * "action" is 0 to go on, 1 to block the load, 2 to load "url" instead, or 3 to take "body", in Base64, of the
+     * type "type", as the response. "headers", an array of names and values, changes the headers of the request, or
+     * those of the response if the event was "response": null instead of a value removes one.
+     */
+    public void decideResourceLoad(long decision, @Nullable String answer) {
+        checkThread();
+        webKitWebView.decideResourceLoad(decision, answer);
+    }
+
+    /**
+     * Adds a style sheet to the open page, with the priority of the user's own styles, which win over those of the
+     * page. It stays for the pages after it, until {@link #removeAddedUserStyles}.
+     */
+    public void addUserStyle(@NonNull String source, boolean allFrames) {
+        checkThread();
+        webKitWebView.addUserStyle(source, allFrames);
+    }
+
+    /** Removes all that {@link #addUserStyle} added. */
+    public void removeAddedUserStyles() {
+        checkThread();
+        webKitWebView.removeAddedUserStyles();
+    }
+
     /**
      * Mutes or unmutes the sound of the page, as {@link WebView#setAudioMuted} does. The page stays muted for what it
      * loads later, in any view, until it is unmuted. A new page starts unmuted.
@@ -659,6 +709,19 @@ public final class WebPage {
             return mutedWhenDestroyed;
         checkThread();
         return webKitWebView.isMuted();
+    }
+
+    /**
+     * Sets the volume of the sound of the page, as {@link WebView#setAudioVolume} does. The page keeps it for what it
+     * loads later, in any view. A new page starts with 1.
+     *
+     * @throws IllegalArgumentException if the volume is not from 0 to 3.
+     */
+    public void setAudioVolume(float volume) {
+        checkThread();
+        if (!(volume >= 0 && volume <= 3))
+            throw new IllegalArgumentException("Volume " + volume + " is not from 0 to 3");
+        webKitWebView.setMediaVolume(volume);
     }
 
     /**
@@ -936,6 +999,30 @@ public final class WebPage {
         checkThread();
         checkSnapshotArguments(region, maxWidth, maxHeight, callback);
         webKitWebView.captureSnapshot(region, maxWidth, maxHeight, callback::onResult);
+    }
+
+    /** Receives a PDF made by {@link #printToPdf}, or null if the page could not be printed. */
+    @FunctionalInterface
+    public interface PdfCallback {
+        void onResult(@Nullable byte[] pdf);
+    }
+
+    /**
+     * Lays the page out for paper, with its styles for printing, and gives it as a PDF, whose text can be selected and
+     * whose links work. The page on the screen stays as it is. The sizes are in points, 72 of which are an inch.
+     * Margins that the page sets for itself, with {@code @page}, count instead of the given ones.
+     *
+     * @throws IllegalArgumentException if the margins leave nothing of the paper, or one of them is negative.
+     * @throws NullPointerException if the callback is null.
+     */
+    public void printToPdf(float width, float height, float top, float right, float bottom, float left,
+                           @NonNull PdfCallback callback) {
+        checkThread();
+        Objects.requireNonNull(callback);
+        if (!(top >= 0 && right >= 0 && bottom >= 0 && left >= 0 && width - left - right >= 1 &&
+              height - top - bottom >= 1 && width <= 14400 && height <= 14400))
+            throw new IllegalArgumentException("The paper or its margins cannot be used");
+        webKitWebView.printToPdf(width, height, top, right, bottom, left, callback::onResult);
     }
 
     long getShownFrameId() {
@@ -1373,6 +1460,12 @@ public final class WebPage {
         @Override
         public void onContentBlocked() {
             client.onContentBlocked(WebPage.this);
+        }
+
+        @Override
+        public void onPrintRequested() {
+            if (!destroyed)
+                chromeClient.onPrintRequested(WebPage.this);
         }
 
         // WebKit can only put the page of the new window in a view made for it, in this call.

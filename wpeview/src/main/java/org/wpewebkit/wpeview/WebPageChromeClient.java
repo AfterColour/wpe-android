@@ -85,6 +85,9 @@ public class WebPageChromeClient {
     /** Tells the app that the page started or stopped playing sound, as {@link WebPage#isPlayingAudio()} returns it. */
     public void onPlayingAudioChanged(@NonNull WebPage page, boolean isPlayingAudio) {}
 
+    /** The page asks to be printed, with {@code window.print()}. See {@link WebPage#printToPdf}. */
+    public void onPrintRequested(@NonNull WebPage page) {}
+
     /**
      * Tells the app that the page started or stopped using a camera or the microphone, for example to show it to the
      * user. {@link WebPage#isUsingCamera}, {@link WebPage#isUsingMicrophone} and {@link WebPage#isCapturing} return it.

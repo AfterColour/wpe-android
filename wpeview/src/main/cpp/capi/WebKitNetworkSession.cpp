@@ -24,6 +24,7 @@
 #include <libsoup/soup.h>
 #include <memory>
 #include <string>
+#include <vector>
 #include <wpe/webkit.h>
 
 DECLARE_JNI_CLASS_SIGNATURE(JNIWebKitNetworkSession, "org/wpewebkit/wpe/WebKitNetworkSession");
@@ -63,7 +64,7 @@ private:
                 return;
             }
             for (GList* firstItem = webkit_itp_third_party_get_first_parties(thirdParty); firstItem;
-                 firstItem = firstItem->next) {
+                firstItem = firstItem->next) {
                 auto* firstParty = static_cast<WebKitITPFirstParty*>(firstItem->data);
                 GDateTime* lastUpdate = webkit_itp_first_party_get_last_update_time(firstParty);
                 auto jFirstPartyDomain = JNI::String(webkit_itp_first_party_get_domain(firstParty));
@@ -143,6 +144,8 @@ class JNIWebKitNetworkSessionCache final : public JNI::TypedClass<JNIWebKitNetwo
 public:
     JNIWebKitNetworkSessionCache()
         : JNI::TypedClass<JNIWebKitNetworkSession>(true)
+        , m_onPushOperation(getMethod<void(jstring, jstring, jlong)>("onPushOperation"))
+        , m_onEventProcessed(getMethod<void(jlong, jboolean)>("onEventProcessed"))
     {
         registerNativeMethods(
             JNI::NativeMethod<jlong(jlong, jboolean, jboolean, jstring, jstring)>("nativeInit", nativeInit),
@@ -154,6 +157,14 @@ public:
             JNI::NativeMethod<jboolean(jlong)>("nativeIsEphemeral", nativeIsEphemeral),
             JNI::NativeMethod<void(jlong, JNIWebKitNetworkSessionITPSummaryCallbackHolder)>(
                 "nativeGetITPSummary", nativeGetITPSummary),
+            JNI::NativeMethod<void(jlong)>("nativeSetPushService", nativeSetPushService),
+            JNI::NativeMethod<void(jlong, jlong, jstring)>("nativeCompletePushRequest", nativeCompletePushRequest),
+            JNI::NativeMethod<void(jlong, jstringArray, jstringArray)>(
+                "nativeSetNotificationPermissions", nativeSetNotificationPermissions),
+            JNI::NativeMethod<void(jlong, jstring, jbyteArray, jlong)>(
+                "nativeProcessPushMessage", nativeProcessPushMessage),
+            JNI::NativeMethod<void(jlong, jstring, jboolean, jlong)>(
+                "nativeProcessNotificationEvent", nativeProcessNotificationEvent),
             JNI::StaticNativeMethod<jstring(jstring)>("nativeGetRegistrableDomain", nativeGetRegistrableDomain),
             JNI::StaticNativeMethod<jstring(jstring)>("nativeGetWebsiteDataName", nativeGetWebsiteDataName));
     }
@@ -197,6 +208,9 @@ private:
 
     static void nativeDestroy(JNIEnv*, jobject, jlong sessionPtr)
     {
+        // The push service holds the Java session. Pages may keep the native one for longer.
+        webkit_network_session_set_push_service(
+            JNI::from_jlong<WebKitNetworkSession>(sessionPtr), nullptr, nullptr, nullptr);
         g_object_unref(JNI::from_jlong<WebKitNetworkSession>(sessionPtr));
     }
 
@@ -246,6 +260,81 @@ private:
             new JNI::GlobalRef<JNIWebKitNetworkSessionITPSummaryCallbackHolder>(env, callbackHolder));
     }
 
+    static void onPushOperation(
+        WebKitNetworkSession*, const gchar* operation, const gchar* details, guint64 request, gpointer userData);
+    static void onEventProcessed(GObject* object, GAsyncResult* result, gpointer userData);
+
+    static void nativeSetPushService(JNIEnv* env, jobject javaSession, jlong sessionPtr)
+    {
+        webkit_network_session_set_push_service(
+            JNI::from_jlong<WebKitNetworkSession>(sessionPtr), onPushOperation,
+            new JNI::GlobalRef<JNIWebKitNetworkSession>(env, javaSession),
+            +[](gpointer data) { delete static_cast<JNI::GlobalRef<JNIWebKitNetworkSession>*>(data); });
+    }
+
+    static void nativeCompletePushRequest(JNIEnv* env, jobject, jlong sessionPtr, jlong request, jstring answer)
+    {
+        const std::string text = answer ? JNI::toUTF8(env, answer) : std::string();
+        webkit_network_session_complete_push_request(JNI::from_jlong<WebKitNetworkSession>(sessionPtr),
+            static_cast<guint64>(request), answer ? text.c_str() : nullptr);
+    }
+
+    static void nativeSetNotificationPermissions(
+        JNIEnv* env, jobject, jlong sessionPtr, jstringArray allowedArray, jstringArray deniedArray)
+    {
+        auto addresses = [env](jstringArray array) {
+            std::vector<std::string> result;
+            for (auto address : JNI::ObjectArray<jstring>(array).getReadOnlyContent())
+                result.push_back(JNI::toUTF8(env, address.get()));
+            return result;
+        };
+        auto pointers = [](const std::vector<std::string>& strings) {
+            std::vector<const gchar*> result;
+            result.reserve(strings.size() + 1);
+            for (const auto& string : strings)
+                result.push_back(string.c_str());
+            result.push_back(nullptr);
+            return result;
+        };
+        const auto allowed = addresses(allowedArray);
+        const auto denied = addresses(deniedArray);
+        webkit_network_session_set_notification_permissions(
+            JNI::from_jlong<WebKitNetworkSession>(sessionPtr), pointers(allowed).data(), pointers(denied).data());
+    }
+
+    // What an event is for: the Java session, and the number that it gave the event.
+    struct EventTarget {
+        JNI::GlobalRef<JNIWebKitNetworkSession> session;
+        jlong event;
+    };
+
+    static EventTarget* newEventTarget(JNIEnv* env, jobject javaSession, jlong event)
+    {
+        return new EventTarget {JNI::GlobalRef<JNIWebKitNetworkSession>(env, javaSession), event};
+    }
+
+    static void nativeProcessPushMessage(
+        JNIEnv* env, jobject javaSession, jlong sessionPtr, jstring scope, jbyteArray message, jlong event)
+    {
+        g_autoptr(GBytes) bytes = nullptr;
+        if (message) {
+            const jsize length = env->GetArrayLength(message);
+            std::vector<jbyte> content(static_cast<size_t>(length));
+            env->GetByteArrayRegion(message, 0, length, content.data());
+            bytes = g_bytes_new(content.data(), content.size());
+        }
+        webkit_network_session_process_push_message(JNI::from_jlong<WebKitNetworkSession>(sessionPtr),
+            JNI::toUTF8(env, scope).c_str(), bytes, nullptr, onEventProcessed, newEventTarget(env, javaSession, event));
+    }
+
+    static void nativeProcessNotificationEvent(
+        JNIEnv* env, jobject javaSession, jlong sessionPtr, jstring notification, jboolean clicked, jlong event)
+    {
+        webkit_network_session_process_notification_event(JNI::from_jlong<WebKitNetworkSession>(sessionPtr),
+            JNI::toUTF8(env, notification).c_str(), clicked, nullptr, onEventProcessed,
+            newEventTarget(env, javaSession, event));
+    }
+
     static jstring nativeGetRegistrableDomain(JNIEnv* env, jclass, jstring host)
     {
         // The JNI::String must outlive its content, whose release uses the Java string.
@@ -263,12 +352,40 @@ private:
         // Not a JNI::String: it deletes its reference when it goes away, before Java gets the result.
         return env->NewStringUTF(topPrivatelyControlledDomain(hostContent ? hostContent.get() : "").c_str());
     }
+
+    // NOLINTBEGIN(cppcoreguidelines-avoid-const-or-ref-data-members)
+    const JNI::Method<void(jstring, jstring, jlong)> m_onPushOperation;
+    const JNI::Method<void(jlong, jboolean)> m_onEventProcessed;
+    // NOLINTEND(cppcoreguidelines-avoid-const-or-ref-data-members)
 };
 
 static const JNIWebKitNetworkSessionCache& getJNIWebKitNetworkSessionCache()
 {
     static const JNIWebKitNetworkSessionCache s_singleton;
     return s_singleton;
+}
+
+void JNIWebKitNetworkSessionCache::onPushOperation(
+    WebKitNetworkSession*, const gchar* operation, const gchar* details, guint64 request, gpointer userData)
+{
+    JNIEnv* env = JNI::getCurrentThreadJNIEnv();
+    auto jOperation = JNI::String(operation);
+    jstring jDetails = JNI::newStringFromUTF8(env, details);
+    if (!getJNIWebKitNetworkSessionCache().m_onPushOperation.invoke(
+            static_cast<JNI::GlobalRef<JNIWebKitNetworkSession>*>(userData)->get(), static_cast<jstring>(jOperation),
+            jDetails, static_cast<jlong>(request)))
+        Logging::logError("cannot call WebKitNetworkSession push operation callback");
+    env->DeleteLocalRef(jDetails);
+}
+
+void JNIWebKitNetworkSessionCache::onEventProcessed(GObject*, GAsyncResult* result, gpointer userData)
+{
+    std::unique_ptr<EventTarget> target(static_cast<EventTarget*>(userData));
+    // Both kinds of event end with a boolean.
+    const gboolean handled = g_task_propagate_boolean(G_TASK(result), nullptr);
+    if (!getJNIWebKitNetworkSessionCache().m_onEventProcessed.invoke(
+            target->session.get(), target->event, static_cast<jboolean>(handled)))
+        Logging::logError("cannot call WebKitNetworkSession event callback");
 }
 
 void configureWebKitNetworkSessionJNIMappings()

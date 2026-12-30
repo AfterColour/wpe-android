@@ -47,6 +47,7 @@ DECLARE_JNI_CLASS_SIGNATURE(JNIHardwareBuffer, "android/hardware/HardwareBuffer"
 DECLARE_JNI_CLASS_SIGNATURE(JNIWebKitWebViewEvalCallbackHolder, "org/wpewebkit/wpe/WebKitWebView$EvalCallbackHolder");
 DECLARE_JNI_CLASS_SIGNATURE(
     JNIWebKitWebViewSnapshotCallbackHolder, "org/wpewebkit/wpe/WebKitWebView$SnapshotCallbackHolder");
+DECLARE_JNI_CLASS_SIGNATURE(JNIWebKitWebViewPdfCallbackHolder, "org/wpewebkit/wpe/WebKitWebView$PdfCallbackHolder");
 DECLARE_JNI_CLASS_SIGNATURE(JNIWebKitWebView, "org/wpewebkit/wpe/WebKitWebView");
 
 namespace {
@@ -110,6 +111,8 @@ struct WebKitWebViewBridge {
         for (gulong id : m_signalIds)
             g_signal_handler_disconnect(m_webView, id);
         m_signalIds.clear();
+        // The loads that Java did not decide about go on.
+        webkit_web_view_set_resource_load_handler(m_webView, nullptr, nullptr, nullptr);
         // The content manager may outlive the view, as a view of a related page shares it.
         auto* contentManager = webkit_web_view_get_user_content_manager(m_webView);
         for (gulong id : m_scriptMessageSignalIds)
@@ -362,6 +365,30 @@ static const JNIWebKitWebViewSnapshotCallbackHolderCache& getJNIWebKitWebViewSna
     return s_singleton;
 }
 
+class JNIWebKitWebViewPdfCallbackHolderCache final : public JNI::TypedClass<JNIWebKitWebViewPdfCallbackHolder> {
+public:
+    JNIWebKitWebViewPdfCallbackHolderCache()
+        : JNI::TypedClass<JNIWebKitWebViewPdfCallbackHolder>(true)
+        , m_commitResult(getMethod<void(jbyteArray)>("commitResult"))
+    {
+    }
+
+    void onResult(JNIWebKitWebViewPdfCallbackHolder holder, jbyteArray pdf) const
+    {
+        if (!m_commitResult.invoke(holder, pdf))
+            Logging::logError("cannot call WebKitWebView PDF callback");
+    }
+
+private:
+    const JNI::Method<void(jbyteArray)> m_commitResult;
+};
+
+static const JNIWebKitWebViewPdfCallbackHolderCache& getJNIWebKitWebViewPdfCallbackHolderCache()
+{
+    static const JNIWebKitWebViewPdfCallbackHolderCache s_singleton;
+    return s_singleton;
+}
+
 // The origin of the frame of a login form, the index of its focused field, and the identifiers, roles, strings and
 // bounds of its fields, as JNIWebKitWebViewCache::reportLoginForm gives them.
 using LoginFormCallback = void(jstring, jint, jlongArray, jintArray, jstringArray, jintArray);
@@ -405,9 +432,11 @@ public:
         , m_onNotificationClosed(getMethod<void(jlong)>("onNotificationClosed"))
         , m_onPageIconsChanged(getMethod<void()>("onPageIconsChanged"))
         , m_onScriptMessage(getMethod<void(jstring, jstring, jlong)>("onScriptMessage"))
+        , m_onResourceLoad(getMethod<void(jstring, jlong)>("onResourceLoad"))
         , m_onFocusedLoginFormChanged(getMethod<LoginFormCallback>("onFocusedLoginFormChanged"))
         , m_onLoginFormSubmitted(getMethod<LoginFormCallback>("onLoginFormSubmitted"))
         , m_onContentBlocked(getMethod<void()>("onContentBlocked"))
+        , m_onPrintRequested(getMethod<void()>("onPrintRequested"))
     {
         registerNativeMethods(JNI::NativeMethod<jlong(jlong, jlong, jlong, jlong, jlong)>("nativeInit", nativeInit),
             JNI::NativeMethod<jlong(jlong, jlong)>("nativeInitRelated", nativeInitRelated),
@@ -453,6 +482,13 @@ public:
             JNI::NativeMethod<void(jlong, jlong, jstring, jstring)>("nativeAuthenticate", nativeAuthenticate),
             JNI::NativeMethod<void(jlong, jlong)>("nativeAuthenticationCancel", nativeAuthenticationCancel),
             JNI::NativeMethod<void(jlong, jboolean)>("nativeSetIsMuted", nativeSetIsMuted),
+            JNI::NativeMethod<void(jlong, jfloat)>("nativeSetMediaVolume", nativeSetMediaVolume),
+            JNI::NativeMethod<void(jlong, jboolean)>("nativeSetResourceLoadHandler", nativeSetResourceLoadHandler),
+            JNI::NativeMethod<void(jlong, jlong, jstring)>("nativeDecideResourceLoad", nativeDecideResourceLoad),
+            JNI::NativeMethod<void(jlong, jstring, jboolean)>("nativeAddUserStyle", nativeAddUserStyle),
+            JNI::NativeMethod<void(jlong)>("nativeRemoveAddedUserStyles", nativeRemoveAddedUserStyles),
+            JNI::NativeMethod<void(jlong, jfloat, jfloat, jfloat, jfloat, jfloat, jfloat,
+                JNIWebKitWebViewPdfCallbackHolder)>("nativePrintToPdf", nativePrintToPdf),
             JNI::NativeMethod<void(jlong, jint)>("nativeSetCaptureState", nativeSetCaptureState),
             JNI::NativeMethod<jboolean(jlong)>("nativeIsMuted", nativeIsMuted),
             JNI::NativeMethod<void(jlong, jlongArray)>("nativeSetContentFilters", nativeSetContentFilters),
@@ -509,9 +545,11 @@ public:
     const JNI::Method<void(jlong)> m_onNotificationClosed;
     const JNI::Method<void()> m_onPageIconsChanged;
     const JNI::Method<void(jstring, jstring, jlong)> m_onScriptMessage;
+    const JNI::Method<void(jstring, jlong)> m_onResourceLoad;
     const JNI::Method<LoginFormCallback> m_onFocusedLoginFormChanged;
     const JNI::Method<LoginFormCallback> m_onLoginFormSubmitted;
     const JNI::Method<void()> m_onContentBlocked;
+    const JNI::Method<void()> m_onPrintRequested;
 
 private:
     static void onClose(WebKitWebView*, WebKitWebViewBridge* bridge);
@@ -583,6 +621,8 @@ private:
     static void onFocusedLoginFormChanged(GObject* obj, GParamSpec*, WebKitWebViewBridge* bridge);
     static void onLoginFormSubmitted(WebKitWebView* webView, WebKitLoginForm* form, WebKitWebViewBridge* bridge);
     static void onContentBlocked(WebKitWebView* webView, WebKitWebViewBridge* bridge);
+    static void onPrintRequested(WebKitWebView* webView, WebKitWebViewBridge* bridge);
+    static void onPdfReady(GObject* object, GAsyncResult* result, gpointer userData);
     static bool setPageIcons(WebKitWebViewBridge* bridge, WebKitImageList* icons);
 
     static WebKitWebViewBridge* createBridge(JNIEnv* env, jobject jniWebView, WebKitWebView* webView);
@@ -632,6 +672,14 @@ private:
         JNIEnv*, jobject, jlong nativePtr, jlong requestId, jstring username, jstring password);
     static void nativeAuthenticationCancel(JNIEnv*, jobject, jlong nativePtr, jlong requestId);
     static void nativeSetIsMuted(JNIEnv*, jobject, jlong nativePtr, jboolean muted);
+    static void nativeSetMediaVolume(JNIEnv*, jobject, jlong nativePtr, jfloat volume);
+    static void onResourceLoad(WebKitWebView*, const gchar* load, guint64 decision, gpointer userData);
+    static void nativeSetResourceLoadHandler(JNIEnv*, jobject, jlong nativePtr, jboolean on);
+    static void nativeDecideResourceLoad(JNIEnv* env, jobject, jlong nativePtr, jlong decision, jstring answer);
+    static void nativeAddUserStyle(JNIEnv* env, jobject, jlong nativePtr, jstring source, jboolean allFrames);
+    static void nativeRemoveAddedUserStyles(JNIEnv*, jobject, jlong nativePtr);
+    static void nativePrintToPdf(JNIEnv* env, jobject, jlong nativePtr, jfloat width, jfloat height, jfloat top,
+        jfloat right, jfloat bottom, jfloat left, JNIWebKitWebViewPdfCallbackHolder callbackHolder);
     static void nativeSetCaptureState(JNIEnv*, jobject, jlong nativePtr, jint state);
     static jboolean nativeIsMuted(JNIEnv*, jobject, jlong nativePtr);
     static void nativeSetContentFilters(JNIEnv*, jobject, jlong nativePtr, jlongArray filterPtrs);
@@ -1187,6 +1235,12 @@ void JNIWebKitWebViewCache::onContentBlocked(WebKitWebView*, WebKitWebViewBridge
 {
     if (!getJNIWebKitWebViewCache().m_onContentBlocked.invoke(bridge->m_javaRef.get()))
         Logging::logError("cannot deliver WebKitWebView onContentBlocked callback");
+}
+
+void JNIWebKitWebViewCache::onPrintRequested(WebKitWebView*, WebKitWebViewBridge* bridge)
+{
+    if (!getJNIWebKitWebViewCache().m_onPrintRequested.invoke(bridge->m_javaRef.get()))
+        Logging::logError("cannot deliver WebKitWebView onPrintRequested callback");
 }
 
 void JNIWebKitWebViewCache::onLoginFormSubmitted(WebKitWebView*, WebKitLoginForm* form, WebKitWebViewBridge* bridge)
@@ -2236,6 +2290,7 @@ WebKitWebViewBridge* JNIWebKitWebViewCache::createBridge(JNIEnv* env, jobject jn
         g_signal_connect(webView, "notify::focused-login-form", G_CALLBACK(onFocusedLoginFormChanged), bridge),
         g_signal_connect(webView, "login-form-submitted", G_CALLBACK(onLoginFormSubmitted), bridge),
         g_signal_connect(webView, "content-blocked", G_CALLBACK(onContentBlocked), bridge),
+        g_signal_connect(webView, "print-requested", G_CALLBACK(onPrintRequested), bridge),
     };
     bridge->m_backForwardListChangedId = g_signal_connect(
         webkit_web_view_get_back_forward_list(webView), "changed", G_CALLBACK(onBackForwardListChanged), bridge);
@@ -2745,6 +2800,87 @@ void JNIWebKitWebViewCache::nativeSetIsMuted(JNIEnv*, jobject, jlong nativePtr, 
     webkit_web_view_set_is_muted(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView, muted);
 }
 
+void JNIWebKitWebViewCache::onResourceLoad(WebKitWebView*, const gchar* load, guint64 decision, gpointer userData)
+{
+    JNIEnv* env = JNI::getCurrentThreadJNIEnv();
+    jstring jLoad = JNI::newStringFromUTF8(env, load);
+    if (!getJNIWebKitWebViewCache().m_onResourceLoad.invoke(
+            static_cast<WebKitWebViewBridge*>(userData)->m_javaRef.get(), jLoad, static_cast<jlong>(decision)))
+        Logging::logError("cannot call WebKitWebView onResourceLoad callback");
+    env->DeleteLocalRef(jLoad);
+}
+
+void JNIWebKitWebViewCache::nativeSetResourceLoadHandler(JNIEnv*, jobject, jlong nativePtr, jboolean on)
+{
+    auto* bridge = JNI::from_jlong<WebKitWebViewBridge>(nativePtr);
+    webkit_web_view_set_resource_load_handler(
+        bridge->m_webView, on ? onResourceLoad : nullptr, on ? bridge : nullptr, nullptr);
+}
+
+void JNIWebKitWebViewCache::nativeDecideResourceLoad(
+    JNIEnv* env, jobject, jlong nativePtr, jlong decision, jstring answer)
+{
+    const std::string text = answer ? JNI::toUTF8(env, answer) : std::string();
+    webkit_web_view_decide_resource_load(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView,
+        static_cast<guint64>(decision), answer ? text.c_str() : nullptr);
+}
+
+void JNIWebKitWebViewCache::nativeAddUserStyle(
+    JNIEnv* env, jobject, jlong nativePtr, jstring source, jboolean allFrames)
+{
+    webkit_web_view_add_user_style(
+        JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView, JNI::toUTF8(env, source).c_str(), allFrames);
+}
+
+void JNIWebKitWebViewCache::nativeRemoveAddedUserStyles(JNIEnv*, jobject, jlong nativePtr)
+{
+    webkit_web_view_remove_added_user_styles(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView);
+}
+
+void JNIWebKitWebViewCache::nativeSetMediaVolume(JNIEnv*, jobject, jlong nativePtr, jfloat volume)
+{
+    webkit_web_view_set_media_volume(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView, volume);
+}
+
+void JNIWebKitWebViewCache::onPdfReady(GObject* object, GAsyncResult* result, gpointer userData)
+{
+    using Holder = JNI::GlobalRef<JNIWebKitWebViewPdfCallbackHolder>;
+    std::unique_ptr<Holder> holder(static_cast<Holder*>(userData));
+    g_autoptr(GError) error = nullptr;
+    g_autoptr(GBytes) pdf = webkit_web_view_print_to_pdf_finish(WEBKIT_WEB_VIEW(object), result, &error);
+    auto* env = JNI::getCurrentThreadJNIEnv();
+    jbyteArray array = nullptr;
+    if (pdf) {
+        gsize size = 0;
+        const void* data = g_bytes_get_data(pdf, &size);
+        if (size <= static_cast<gsize>(std::numeric_limits<jsize>::max()))
+            array = env->NewByteArray(static_cast<jsize>(size));
+        if (array)
+            env->SetByteArrayRegion(array, 0, static_cast<jsize>(size), static_cast<const jbyte*>(data));
+        else {
+            JNI::clearJavaException(env);
+            Logging::logError("cannot allocate the PDF of a WebKitWebView");
+        }
+    } else
+        Logging::logError("cannot print WebKitWebView: %s", error ? error->message : "no PDF");
+    getJNIWebKitWebViewPdfCallbackHolderCache().onResult(holder->get(), array);
+    if (array)
+        env->DeleteLocalRef(array);
+}
+
+void JNIWebKitWebViewCache::nativePrintToPdf(JNIEnv* env, jobject, jlong nativePtr, jfloat width, jfloat height,
+    jfloat top, jfloat right, jfloat bottom, jfloat left, JNIWebKitWebViewPdfCallbackHolder callbackHolder)
+{
+    auto holder = std::make_unique<JNI::GlobalRef<JNIWebKitWebViewPdfCallbackHolder>>(env, callbackHolder);
+    if (!*holder) {
+        JNI::clearJavaException(env);
+        getJNIWebKitWebViewPdfCallbackHolderCache().onResult(callbackHolder, nullptr);
+        return;
+    }
+    webkit_web_view_print_to_pdf(JNI::from_jlong<WebKitWebViewBridge>(nativePtr)->m_webView, width, height, top, right,
+        bottom, left, nullptr, onPdfReady, holder.release());
+}
+
 // Ends, pauses or resumes what the page captures. WebKit ignores it for a device that the page does not use, and for
 // one whose capture ended: only the page can start it.
 void JNIWebKitWebViewCache::nativeSetCaptureState(JNIEnv*, jobject, jlong nativePtr, jint state)
@@ -3010,5 +3146,10 @@ void configureWebKitWebViewEvalCallbackHolderJNIMappings()
 void configureWebKitWebViewSnapshotCallbackHolderJNIMappings()
 {
     getJNIWebKitWebViewSnapshotCallbackHolderCache();
+}
+
+void configureWebKitWebViewPdfCallbackHolderJNIMappings()
+{
+    getJNIWebKitWebViewPdfCallbackHolderCache();
 }
 } // namespace WebKit

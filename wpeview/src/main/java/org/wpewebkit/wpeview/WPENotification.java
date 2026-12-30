@@ -27,9 +27,8 @@ import androidx.annotation.Nullable;
  * A notification that a page shows with {@code new Notification()}, given to
  * {@link WebPageChromeClient#onShowNotification} or {@link WebChromeClient#onShowNotification} for the app to show the
  * user, for example as an Android notification. Only pages that the app granted
- * {@link WPEPermissionRequest#RESOURCE_NOTIFICATIONS} show them, and only while they are open: WPEView shows no
- * notifications of service workers, whose {@code registration.showNotification()} pages find missing, and no push
- * messages.
+ * {@link WPEPermissionRequest#RESOURCE_NOTIFICATIONS} show them, and only while they are open. The
+ * notifications of service workers go to the {@link WebContext.PushService} of the context instead.
  *
  * <p>The app tells the page what the user does with it: {@link #click()} when the user taps it, and {@link #close()}
  * when the user dismisses it, or when the app does not show it. Both may be called from any thread, and do nothing

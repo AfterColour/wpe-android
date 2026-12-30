@@ -35,6 +35,7 @@ void configureJNIMappings()
     configureWebKitWebViewJNIMappings();
     configureWebKitWebViewEvalCallbackHolderJNIMappings();
     configureWebKitWebViewSnapshotCallbackHolderJNIMappings();
+    configureWebKitWebViewPdfCallbackHolderJNIMappings();
     configureWebKitWebsiteDataManagerJNIMappings();
     configureWebKitWebsiteDataManagerCallbackHolderJNIMappings();
     configureWPEDisplayJNIMappings();
