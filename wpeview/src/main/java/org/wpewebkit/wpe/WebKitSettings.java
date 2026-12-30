@@ -76,6 +76,10 @@ public final class WebKitSettings {
         nativeSetFingerprintingProtectionEnabled(mNativePtr, flag);
     }
 
+    /** Whether pages draw about 60 times a second on a screen with a higher refresh rate. */
+    public boolean getNear60FpsEnabled() { return nativeGetNear60FpsEnabled(mNativePtr); }
+    public void setNear60FpsEnabled(boolean flag) { nativeSetNear60FpsEnabled(mNativePtr, flag); }
+
     /** Whether pages get made up cameras and microphones in place of those of the device, for tests. */
     public boolean getMockCaptureDevicesEnabled() { return nativeGetMockCaptureDevicesEnabled(mNativePtr); }
     public void setMockCaptureDevicesEnabled(boolean flag) { nativeSetMockCaptureDevicesEnabled(mNativePtr, flag); }
@@ -118,6 +122,8 @@ public final class WebKitSettings {
     private native void nativeSetMockCaptureDevicesEnabled(long nativePtr, boolean flag);
     private native boolean nativeGetFingerprintingProtectionEnabled(long nativePtr);
     private native void nativeSetFingerprintingProtectionEnabled(long nativePtr, boolean flag);
+    private native boolean nativeGetNear60FpsEnabled(long nativePtr);
+    private native void nativeSetNear60FpsEnabled(long nativePtr, boolean flag);
     private native boolean nativeGetZoomTextOnly(long nativePtr);
     private native void nativeSetZoomTextOnly(long nativePtr, boolean zoomTextOnly);
 }

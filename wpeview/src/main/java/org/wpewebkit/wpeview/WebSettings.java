@@ -74,6 +74,7 @@ public class WebSettings {
     private boolean audiblePlaybackRequiresPageVisibility;
     private boolean webRTCEnabled;
     private boolean fingerprintingProtectionEnabled;
+    private boolean near60FpsEnabled = true;
     private boolean mockCaptureDevicesEnabled;
     // Not a WebKit setting: the WebView reads it for the input method.
     private boolean personalizedLearningEnabled = true;
@@ -153,6 +154,7 @@ public class WebSettings {
         audiblePlaybackRequiresPageVisibility = settings.getAudiblePlaybackRequiresPageVisibility();
         webRTCEnabled = settings.getWebRTCEnabled();
         fingerprintingProtectionEnabled = settings.getFingerprintingProtectionEnabled();
+        near60FpsEnabled = settings.getNear60FpsEnabled();
         mockCaptureDevicesEnabled = settings.getMockCaptureDevicesEnabled();
         settings = null;
         webView = null;
@@ -252,6 +254,21 @@ public class WebSettings {
             settings.setFingerprintingProtectionEnabled(flag);
         else
             fingerprintingProtectionEnabled = flag;
+    }
+
+    public boolean getNear60FpsEnabled() {
+        return settings != null ? settings.getNear60FpsEnabled() : near60FpsEnabled;
+    }
+    /**
+     * Whether scripts and animations of the page run about 60 times a second when the refresh rate of the screen is
+     * higher, for example on every other refresh at 120 Hz. This spares the battery. Scrolling and video do not follow
+     * it. It can change while the page is shown. The default is true.
+     */
+    public void setNear60FpsEnabled(boolean flag) {
+        if (settings != null)
+            settings.setNear60FpsEnabled(flag);
+        else
+            near60FpsEnabled = flag;
     }
 
     public boolean getWebRTCEnabled() { return settings != null ? settings.getWebRTCEnabled() : webRTCEnabled; }

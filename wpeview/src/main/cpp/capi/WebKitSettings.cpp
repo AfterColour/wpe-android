@@ -69,6 +69,8 @@ public:
                 "nativeGetFingerprintingProtectionEnabled", nativeGetFingerprintingProtectionEnabled),
             JNI::NativeMethod<void(jlong, jboolean)>(
                 "nativeSetFingerprintingProtectionEnabled", nativeSetFingerprintingProtectionEnabled),
+            JNI::NativeMethod<jboolean(jlong)>("nativeGetNear60FpsEnabled", nativeGetNear60FpsEnabled),
+            JNI::NativeMethod<void(jlong, jboolean)>("nativeSetNear60FpsEnabled", nativeSetNear60FpsEnabled),
             JNI::NativeMethod<jboolean(jlong)>("nativeGetZoomTextOnly", nativeGetZoomTextOnly),
             JNI::NativeMethod<void(jlong, jboolean)>("nativeSetZoomTextOnly", nativeSetZoomTextOnly));
     }
@@ -201,6 +203,36 @@ private:
     static void nativeSetFingerprintingProtectionEnabled(JNIEnv*, jobject, jlong settingsPtr, jboolean flag)
     {
         if (WebKitFeature* feature = fingerprintingProtections()) {
+            webkit_settings_set_feature_enabled(
+                JNI::from_jlong<WebKitSettings>(settingsPtr), feature, static_cast<gboolean>(flag));
+        }
+    }
+
+    // On by default in WebKit: pages draw at the divisor of the refresh rate of the screen that is nearest to 60.
+    static WebKitFeature* near60Fps()
+    {
+        static WebKitFeature* const feature = [] {
+            g_autoptr(WebKitFeatureList) features = webkit_settings_get_all_features();
+            WebKitFeature* found = webkit_feature_list_find(features, "PreferPageRenderingUpdatesNear60FPS");
+            if (!found) {
+                Logging::logError("WebKitSettings: WebKit has no PreferPageRenderingUpdatesNear60FPS feature");
+                return static_cast<WebKitFeature*>(nullptr);
+            }
+            return webkit_feature_ref(found);
+        }();
+        return feature;
+    }
+
+    static jboolean nativeGetNear60FpsEnabled(JNIEnv*, jobject, jlong settingsPtr)
+    {
+        WebKitFeature* feature = near60Fps();
+        return static_cast<jboolean>(
+            feature && webkit_settings_get_feature_enabled(JNI::from_jlong<WebKitSettings>(settingsPtr), feature));
+    }
+
+    static void nativeSetNear60FpsEnabled(JNIEnv*, jobject, jlong settingsPtr, jboolean flag)
+    {
+        if (WebKitFeature* feature = near60Fps()) {
             webkit_settings_set_feature_enabled(
                 JNI::from_jlong<WebKitSettings>(settingsPtr), feature, static_cast<gboolean>(flag));
         }
